@@ -20,7 +20,7 @@ function h(tag, props = {}, ...kids){
 }
 function oops(e){ const m = document.getElementById("msg"); m.textContent = "Ошибка: " + (e.message || e); m.hidden = false; clearTimeout(msgTimer); msgTimer = setTimeout(() => m.hidden = true, 6000); }
 const note = t => h("p", {class:"note"}, t);
-const num = n => Number(n).toLocaleString("ru", {maximumFractionDigits:2});
+const num = n => Number(n).toLocaleString(I18n.locale, {maximumFractionDigits:2});
 const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
 const range = () => semSel === 0 ? [SEMESTERS[0].start, SEMESTERS[1].end] : [SEMESTERS[semSel - 1].start, SEMESTERS[semSel - 1].end];
 

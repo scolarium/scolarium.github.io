@@ -35,3 +35,11 @@ I18n.glossary("ro", {
   "Язык обучения": "Limba de instruire",
   "Основное": "Principală"
 });
+
+// месяцы, дни недели, семестры (в составных строках: «Ноябрь 2026», «Вторник, 3 урок»)
+I18n.glossary("ro", {
+  "Январь": "Ianuarie", "Февраль": "Februarie", "Март": "Martie", "Апрель": "Aprilie", "Май": "Mai", "Июнь": "Iunie",
+  "Июль": "Iulie", "Август": "August", "Сентябрь": "Septembrie", "Октябрь": "Octombrie", "Ноябрь": "Noiembrie", "Декабрь": "Decembrie",
+  "Понедельник": "Luni", "Вторник": "Marți", "Среда": "Miercuri", "Четверг": "Joi", "Пятница": "Vineri", "Суббота": "Sâmbătă", "Воскресенье": "Duminică",
+  "I семестр": "Semestrul I", "II семестр": "Semestrul II", "весь учебный год": "tot anul de studii"
+});

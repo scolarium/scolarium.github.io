@@ -27,7 +27,7 @@ const iso = d => d.toLocaleDateString("sv");
 const today = () => new Date().toLocaleDateString("sv", {timeZone:"Europe/Chisinau"});
 const fmt = d => d.slice(8,10) + "." + d.slice(5,7);
 const fmtFull = d => d.slice(8,10) + "." + d.slice(5,7) + "." + d.slice(0,4);
-const wd = d => new Date(d + "T00:00").toLocaleDateString("ru", {weekday:"short"});
+const wd = d => new Date(d + "T00:00").toLocaleDateString(I18n.locale, {weekday:"short"});
 const aName = a => a.classes.name + " — " + a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : "");
 async function fetchAll(make){
   let out = [];
@@ -62,13 +62,13 @@ async function init(){
   pick(ASSIGN.find(x => String(x.id) === Route.param("a")) || ASSIGN[0]);
 }
 function go(path){
-  if (dirtyRows().length && !confirm("Есть несохранённые изменения. Уйти без сохранения?")) return;
+  if (dirtyRows().length && !confirm(I18n.t("Есть несохранённые изменения. Уйти без сохранения?"))) return;
   const q = path === "/teacher/" ? "?a=" + A.id + "&sem=" + sem.n : "";
   rows = []; location.href = path + q;   // rows пуст: окно «уйти со страницы?» не появится второй раз
 }
 
 function pick(a){
-  if (dirtyRows().length && !confirm("Есть несохранённые изменения. Продолжить без сохранения?")) return;
+  if (dirtyRows().length && !confirm(I18n.t("Есть несохранённые изменения. Продолжить без сохранения?"))) return;
   A = a; sem = SEMESTERS.find(x => String(x.n) === Route.param("sem")) || (today() <= SEMESTERS[0].end ? SEMESTERS[0] : SEMESTERS[1]);
   Route.q({a:a.id, sem:sem.n});
   document.getElementById("title").textContent = "КТП: " + aName(a);
@@ -135,7 +135,7 @@ function render(){
   const total = rows.length, empty = rows.filter(r => !r.topic.trim()).length, nd = dirtyRows().length, t = today();
   document.getElementById("bar").replaceChildren(h("div", {class:"bar planbar"},
     SEMESTERS.map(x => h("button", {class:"btn" + (x === sem ? "" : " ghost"), type:"button", "aria-pressed":x === sem, onclick:() => {
-      if (nd && !confirm("Есть несохранённые изменения. Продолжить без сохранения?")) return; sem = x; Route.q({sem:x.n}); loadSem(); }}, x.label)),
+      if (nd && !confirm(I18n.t("Есть несохранённые изменения. Продолжить без сохранения?"))) return; sem = x; Route.q({sem:x.n}); loadSem(); }}, x.label)),
     h("span", {class:"muted"}, fmtFull(sem.start) + " — " + fmtFull(sem.end) + " · уроков: " + total + ", без темы: " + empty),
     h("label", {class:"chk"}, h("input", {type:"checkbox", checked:onlyEmpty, onchange:e => { onlyEmpty = e.target.checked; render(); }}), "Только без темы"),
     h("button", {class:"btn", id:"saveBtn", type:"button", disabled:!nd, onclick:save}, nd ? "Сохранить (" + nd + ")" : "Сохранено")));
@@ -146,17 +146,17 @@ function render(){
     const m = r.date.slice(0, 7);
     if (m !== lastM){ lastM = m; body.push(h("tr", {class:"mon"}, h("td", {colspan:5}, MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4)))); }
     const dirty = r.type !== r.o.type || r.topic !== r.o.topic || r.hw !== r.o.hw;
-    const sel = h("select", {class:"ty" + (r.type !== "Урок" ? " sp" : ""), "aria-label":"Тип урока " + fmt(r.date), onchange:() => { r.type = sel.value; sel.classList.toggle("sp", r.type !== "Урок"); mark(); }},
+    const sel = h("select", {class:"ty" + (r.type !== "Урок" ? " sp" : ""), "aria-label":I18n.t("Тип урока {d}", {d:fmt(r.date)}), onchange:() => { r.type = sel.value; sel.classList.toggle("sp", r.type !== "Урок"); mark(); }},
       TYPES.map(x => h("option", {value:x, selected:x === r.type}, x)));
     const mk = f => {
       const inp = h("textarea", {rows:1, maxlength:f === "topic" ? 200 : 2000, "data-f":f, "data-i":i, placeholder:f === "topic" ? "Тема урока" : "Домашнее задание",
-        "aria-label":(f === "topic" ? "Тема " : "ДЗ ") + fmt(r.date), oninput:() => { setVal(r, f, inp.value.replace(/\n/g, " ")); grow(inp); mark(); },
+        "aria-label":I18n.t(f === "topic" ? "Тема {d}" : "ДЗ {d}", {d:fmt(r.date)}), oninput:() => { setVal(r, f, inp.value.replace(/\n/g, " ")); grow(inp); mark(); },
         onpaste:e => onPaste(e, vis, i, f),
         onkeydown:e => { if (e.key === "Enter"){ e.preventDefault(); const nx = document.querySelector('textarea[data-f="' + f + '"][data-i="' + (i + 1) + '"]'); if (nx) nx.focus(); } }}, val(r, f));
       return inp;
     };
     const tr = h("tr", {class:(r.date === t ? "today " : "") + (r.date < t ? "past " : "") + (dirty ? "dirty" : ""), "data-i":i},
-      h("td", {class:"d"}, h("b", {}, fmt(r.date)), h("small", {}, wd(r.date) + (r.no ? ", " + r.no + " ур." : ""))),
+      h("td", {class:"d"}, h("b", {}, fmt(r.date)), h("small", {}, wd(r.date) + (r.no ? ", " + I18n.t("{n} ур.", {n:r.no}) : ""))),
       h("td", {class:"t"}, sel), h("td", {}, mk("topic")), h("td", {}, mk("hw")), h("td", {class:"s"}, dirty ? "●" : ""));
     tr._r = r; body.push(tr);
   });

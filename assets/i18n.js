@@ -7,7 +7,7 @@
 // Пользовательский текст (сообщения чата, темы уроков) помечайте translate="no": такие блоки не переводятся.
 (() => {
   const LANGS = {ru:{label:"RU", locale:"ru-RU"}, ro:{label:"RO", locale:"ro-RO"}};
-  const PACKS = ["common", "login", "landing", "data", "admin"];   // шаги 1–3; следующие шаги дописывают сюда имена пакетов
+  const PACKS = ["common", "login", "landing", "data", "admin", "teacher"];   // шаги 1–4; следующие шаги дописывают сюда имена пакетов
 
   const me = document.currentScript, ver = ((me && /[?&]v=([\w.-]+)/.exec(me.src)) || [])[1] || "";
   let lang = "ru";
@@ -24,11 +24,12 @@
   function add(l, obj){
     const m = MAP[l] ??= new Map(), t = TPL[l] ??= new Map(), p = PAT[l] ??= [];
     for (const [k, v] of Object.entries(obj)){
-      const key = norm(k);
+      const only = k[0] === "~", key = norm(only ? k.slice(1) : k);   // «~» в начале: шаблон только для I18n.t(), на странице не применяется
       if (!key.includes("{")) { m.set(key, v); continue; }
       t.set(key, v);
+      if (only) continue;
       const re = new RegExp("^" + key.split(/(\{\w+\})/).map(x => /^\{\w+\}$/.test(x) ? "(?<" + x.slice(1, -1) + ">.+?)" : esc(x)).join("") + "$");
-      p.push({re, v});
+      p.push({re, v, lit:key.replace(/\{\w+\}/g, "").length}); p.sort((a, b) => b.lit - a.lit);   // чем больше постоянного текста в шаблоне, тем он конкретнее и проверяется раньше
     }
   }
   // Глоссарий: названия из базы данных (предметы, группы), которые нужно переводить и внутри составных строк: «7А — Математика; 8А — Физика»
@@ -65,7 +66,8 @@
   }
   function walk(n){
     if (n.nodeType === 3){ const p = n.parentNode; if (p && !SKIP.has(p.nodeName)){ const r = tr(n.nodeValue); if (r !== null && r !== n.nodeValue) n.nodeValue = r; } return; }
-    if (n.nodeType !== 1 || SKIP.has(n.nodeName) || n.getAttribute("translate") === "no") return;
+    if (n.nodeType !== 1 || n.getAttribute("translate") === "no") return;
+    if (SKIP.has(n.nodeName)){ if (n.nodeName === "TEXTAREA") attrs(n); return; }   // у textarea переводим только подсказку (placeholder), не сам текст
     attrs(n); for (let c = n.firstChild; c; c = c.nextSibling) walk(c);
   }
   function translatePage(){ walk(root); }
@@ -111,7 +113,9 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountSwitcher); else mountSwitcher();
 
-  window.I18n = {add, glossary, t, get lang(){ return lang; }, get locale(){ return LANGS[lang].locale; }, languages:LANGS,
+  // перевод готовой строки по словарю (для файлов Excel/PDF); не найдено — вернётся как есть
+  const tx = s => { if (lang === "ru" || typeof s !== "string") return s; const r = tr(s); return r === null ? s : r; };
+  window.I18n = {add, glossary, t, tr:tx, get lang(){ return lang; }, get locale(){ return LANGS[lang].locale; }, languages:LANGS,
     set(l){ if (!LANGS[l]) return; try { localStorage.setItem("lang", l); } catch {} const u = new URL(location.href); u.searchParams.delete("lang"); location.href = u.toString(); },
     translatePage};
 })();

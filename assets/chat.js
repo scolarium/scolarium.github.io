@@ -3,9 +3,9 @@
 const Chat = (() => {
   const ROLE = {teacher:"учитель", student:"ученик", parent:"родитель", admin:"администрация"};
   const dayKey = iso => new Date(iso).toLocaleDateString("sv");
-  const hm = iso => new Date(iso).toLocaleTimeString("ru", {hour:"2-digit", minute:"2-digit"});
+  const hm = iso => new Date(iso).toLocaleTimeString(I18n.locale, {hour:"2-digit", minute:"2-digit"});
   const dayLbl = iso => { const t = new Date(), k = dayKey(iso); if (k === t.toLocaleDateString("sv")) return "Сегодня"; t.setDate(t.getDate() - 1);
-    return k === t.toLocaleDateString("sv") ? "Вчера" : new Date(iso).toLocaleDateString("ru", {day:"numeric", month:"long"}); };
+    return k === t.toLocaleDateString("sv") ? "Вчера" : new Date(iso).toLocaleDateString(I18n.locale, {day:"numeric", month:"long"}); };
   const missing = e => /PGRST205|42P01|schema cache|does not exist/i.test((e && (e.code + " " + e.message)) || "");
 
   // непрочитанные сообщения для текущего пользователя: Map «урок|ученик» → число
@@ -30,7 +30,7 @@ const Chat = (() => {
         if (empty.isConnected) empty.remove();
         const dk = dayKey(r.created_at); if (dk !== lastDay){ lastDay = dk; list.append(h("div", {class:"chat-day"}, dayLbl(r.created_at))); }
         const me = r.author_id === meId;
-        list.append(h("div", {class:"msg-b" + (me ? " me" : "")}, me ? "" : h("span", {class:"who"}, (r.author_name || "—") + (ROLE[r.author_role] ? " · " + ROLE[r.author_role] : "")), h("span", {translate:"no"}, r.body), h("time", {datetime:r.created_at}, hm(r.created_at))));
+        list.append(h("div", {class:"msg-b" + (me ? " me" : "")}, me ? "" : h("span", {class:"who"}, (r.author_name || "—") + (ROLE[r.author_role] ? " · " + I18n.t(ROLE[r.author_role]) : "")), h("span", {translate:"no"}, r.body), h("time", {datetime:r.created_at}, hm(r.created_at))));
         last = Math.max(last, r.id);
       }
       if (stick) list.scrollTop = list.scrollHeight;

@@ -1,6 +1,6 @@
 // Выгрузка журнала учителя: Excel и PDF. Работает поверх journal.js (общие переменные и функции).
 const GRADE_STYLE = v => v <= 4 ? {fill:"FBDADB", color:"B3262B"} : v >= 9 ? {fill:"D5F0E1", color:"117A45"} : v >= 7 ? {fill:"DEE8FF", color:"233F8F"} : {fill:"FDEBC8", color:"8A5200"};
-const fmtNum = n => n == null ? "" : n.toLocaleString("ru", {maximumFractionDigits:2});
+const fmtNum = n => n == null ? "" : n.toLocaleString(I18n.locale, {maximumFractionDigits:2});
 const avgOf = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 const round2 = n => n == null ? "" : Math.round(n * 100) / 100;
 
@@ -39,7 +39,7 @@ async function gatherJournal(a, s){
 
 const jTitle = d => d.a.classes.name + " · " + d.a.subjects.name + (d.a.class_groups ? " · " + d.a.class_groups.name + " группа" : "");
 const jLines = d => ["Учитель: " + ME.full_name, d.s.label + ": " + fmtFull(d.s.start) + " — " + fmtFull(d.s.end) + " (уроки до " + fmtFull(today()) + ")",
-  "Сформировано: " + new Date().toLocaleString("ru"), "Обозначения: н — отсутствовал, у — уважительная причина, оп — опоздал. Цвета оценок: 9–10 зелёный, 7–8 синий, 5–6 жёлтый, 1–4 красный."];
+  "Сформировано: " + new Date().toLocaleString(I18n.locale), "Обозначения: н — отсутствовал, у — уважительная причина, оп — опоздал. Цвета оценок: 9–10 зелёный, 7–8 синий, 5–6 жёлтый, 1–4 красный."];
 const lessonCell = (d, c, st) => {
   const v = d.grades[lid(c)]?.[st.id], x = d.att[lid(c)]?.[st.id];
   if (v) return {v, bold:true, ...GRADE_STYLE(v)};
@@ -52,7 +52,7 @@ function studentStats(d){
     return {st, vals, avg:avgOf(vals), missed:abs + exc, exc, late};
   });
 }
-const colHead = c => fmt(c.date) + "\n" + wd(c.date) + (c.no ? ", " + c.no + " ур." : "");
+const colHead = c => fmt(c.date) + "\n" + wd(c.date) + (c.no ? ", " + I18n.t("{n} ур.", {n:c.no}) : "");
 const TOT = "EEF3FF";
 
 function sheetModel(d){
@@ -71,7 +71,7 @@ async function exportJournalXlsx(data, file){
   const sheets = data.map(sheetModel), L = [];
   data.forEach(d => d.cols.forEach(c => { if (c.lesson) L.push([d.a.classes.name, d.a.subjects.name, d.a.class_groups?.name || "", fmtFull(c.date), c.no ?? "", c.lesson.lesson_type || "Урок",
     c.lesson.topic || "", c.lesson.homework || "", c.lesson.signed_at ? "да" : "нет"]); }));
-  if (L.length) sheets.push({name:"Темы уроков", title:"Темы уроков и домашние задания", lines:["Сформировано: " + new Date().toLocaleString("ru")],
+  if (L.length) sheets.push({name:"Темы уроков", title:"Темы уроков и домашние задания", lines:["Сформировано: " + new Date().toLocaleString(I18n.locale)],
     head:["Класс", "Предмет", "Группа", "Дата", "№ урока", "Тип", "Тема", "Домашнее задание", "Колонка подписана"], rows:L,
     widths:[9, 20, 14, 12, 9, 22, 40, 40, 12], leftCols:9, freezeCols:0});
   await Exp.xlsx({file, sheets});
@@ -87,7 +87,7 @@ async function exportJournalPdf(data, file){
     byMonth.forEach(({m, cols}) => {
       const n = cols.length, cw = Math.max(15, Math.min(30, Math.floor((PAGE_W - 150 - 34) / n)));
       content.push(Exp.h2(MONTHS[+m.slice(5) - 1] + " " + m.slice(0, 4)));
-      content.push(Exp.table({head:["Ученик", ...cols.map(c => c.date.slice(8, 10) + "\n" + wd(c.date) + (c.no ? "\n" + c.no + " ур." : "")), "Ср."],
+      content.push(Exp.table({head:["Ученик", ...cols.map(c => c.date.slice(8, 10) + "\n" + wd(c.date) + (c.no ? "\n" + I18n.t("{n} ур.", {n:c.no}) : "")), "Ср."],
         rows:d.students.map((st, i) => [(i + 1) + ". " + st.name, ...cols.map(c => lessonCell(d, c, st)),
           {v:fmtNum(avgOf(cols.map(c => d.grades[lid(c)]?.[st.id]).filter(Boolean))), bold:true}]),
         widths:[150, ...cols.map(() => cw), 30], fontSize:8, headSize:6.5}));
@@ -116,8 +116,8 @@ function openExport(){
       const list = scope === "one" ? [A] : ASSIGN, sems = semSel === 0 ? SEMESTERS : [SEMESTERS.find(x => x.n === semSel)], data = [], total = list.length * sems.length;
       for (const a of list) for (const s of sems){ status.textContent = "Собираю данные: " + (data.length + 1) + " из " + total + "…"; data.push(await gatherJournal(a, s)); }
       status.textContent = kind === "xlsx" ? "Формирую файл Excel…" : "Формирую PDF… При первой выгрузке это занимает чуть больше времени.";
-      const per = semSel === 0 ? "весь_год" : SEMESTERS.find(x => x.n === semSel).label.replace(" ", "_");
-      const file = "Журнал_" + (scope === "one" ? A.classes.name + "_" + A.subjects.name + (A.class_groups ? "_" + A.class_groups.name : "") : "все_классы") + "_" + per + "_" + today();
+      const per = semSel === 0 ? I18n.t("весь_год") : I18n.tr(SEMESTERS.find(x => x.n === semSel).label).replace(" ", "_");
+      const file = I18n.t("Журнал") + "_" + (scope === "one" ? A.classes.name + "_" + I18n.tr(A.subjects.name) + (A.class_groups ? "_" + I18n.tr(A.class_groups.name) : "") : I18n.t("все_классы")) + "_" + per + "_" + today();
       await (kind === "xlsx" ? exportJournalXlsx(data, file) : exportJournalPdf(data, file));
       dlg.close(); say("Файл сформирован и скачивается");
     } catch (e) { status.textContent = ""; fail(e); }

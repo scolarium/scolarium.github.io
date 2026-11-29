@@ -34,7 +34,7 @@ function say(text, ok = true){
 const label = (t, el) => h("label", {}, t, el);
 const aName = a => a.classes.name + " — " + a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : "");
 const fmt = d => d.slice(8,10) + "." + d.slice(5,7);
-const wd = d => new Date(d + "T00:00").toLocaleDateString("ru", {weekday:"short"});
+const wd = d => new Date(d + "T00:00").toLocaleDateString(I18n.locale, {weekday:"short"});
 const today = () => new Date().toLocaleDateString("sv");
 // Оценки за прошедшие месяцы закрыты для всех (по времени школы), даже для администратора, пока директор не откроет колонки до даты.
 // Эта проверка нужна для вида страницы; настоящая защита стоит в базе.
@@ -145,19 +145,19 @@ function journal(){
   if (!students.length) return h("p", {class:"note"}, A.group_id ? "В группе «" + A.class_groups.name + "» пока нет учеников. Администрация распределяет учеников по группам." : "В классе " + A.classes.name + " пока нет учеников.");
   if (!cols.length) return h("div", {}, h("p", {class:"note", style:"margin-bottom:12px"}, "В этом семестре по расписанию нет уроков по этому предмету. Расписание составляет администрация (директор или завуч). Колонки появятся здесь сами."),
     h("div", {class:"tw"}, h("table", {}, h("tbody", {}, students.map(s => h("tr", {}, h("td", {}, s.name)))))));
-  const avg = s => { const v = cols.map(c => grades[lid(c)]?.[s.id]).filter(Boolean); return v.length ? (v.reduce((a,b) => a + b, 0) / v.length).toLocaleString("ru", {maximumFractionDigits:1}) : ""; };
+  const avg = s => { const v = cols.map(c => grades[lid(c)]?.[s.id]).filter(Boolean); return v.length ? (v.reduce((a,b) => a + b, 0) / v.length).toLocaleString(I18n.locale, {maximumFractionDigits:1}) : ""; };
   const groups = []; cols.forEach(c => { const m = c.date.slice(0, 7), cl = isClosed(c.date), last = groups[groups.length - 1]; if (last && last.m === m){ last.n++; last.cl = last.cl && cl; } else groups.push({m, n:1, cl}); });
   const head0 = h("tr", {class:"mrow"}, h("th", {}, ""), groups.map(g => h("th", {colspan:g.n, class:g.cl ? "cl" : "", style:"text-align:center", title:g.cl ? "Месяц закрыт" : ""}, MONTHS[+g.m.slice(5) - 1] + " " + g.m.slice(0, 4))), h("th", {class:"avg"}, ""));
   const head = h("tr", {class:"drow"}, h("th", {}, "Ученик"),
     cols.map(c => h("th", {class:isClosed(c.date) ? "cl" : "", title:isClosed(c.date) ? "Колонка закрыта: оценки изменить нельзя" : ""}, h("button", {class:"hd", type:"button", title:(c.lesson?.topic || "Тема не указана") + " — перейти к уроку", onclick:() => openLesson(c)},
-      h("small", {}, wd(c.date)), fmt(c.date), c.no ? h("small", {}, c.no + " ур.") : "",
-        isPast(c.date) && !isClosed(c.date) ? h("small", {class:"op", title:"Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until)}, "до " + fmt(unlockFor(c.date).open_until)) : ""),
+      h("small", {}, wd(c.date)), fmt(c.date), c.no ? h("small", {}, I18n.t("{n} ур.", {n:c.no})) : "",
+        isPast(c.date) && !isClosed(c.date) ? h("small", {class:"op", title:"Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until)}, I18n.t("до {d}", {d:fmt(unlockFor(c.date).open_until)})) : ""),
       h("button", {class:"sig" + (c.lesson?.signed_at ? " on" : ""), type:"button", title:c.lesson?.signed_at ? "Колонка подписана: ученики видят оценки. Нажмите, чтобы снять подпись" : "Колонка не подписана: ученики и родители не видят оценки. Нажмите, чтобы подписать", onclick:() => toggleSign(c)}, c.lesson?.signed_at ? "✓ подписано" : "подписать"))),
     h("th", {class:"avg"}, "Средняя за семестр"));
   const rows = students.map(s => h("tr", {}, h("td", {}, s.name),
     cols.map(c => { const v = grades[lid(c)]?.[s.id], st = att[lid(c)]?.[s.id], txt = v ? String(v) : (MARK[st] || "");
       return h("td", {class:isClosed(c.date) ? "cl" : ""}, h("button", {type:"button", class:"cell" + (v ? (v <= 4 ? " low" : v >= 9 ? " hi" : v >= 7 ? " good" : " mid") : "") + (!v && txt ? " mk" : "") + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? " unread" : ""),
-        "aria-label":s.name + ", " + fmt(c.date) + ": " + (txt || "пусто") + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? ", есть новое сообщение" : ""), "data-k":c.lesson ? lid(c) + "|" + s.id : null, onclick:() => openCell(s, c)}, txt)); }),
+        "aria-label":s.name + ", " + fmt(c.date) + ": " + (txt || I18n.t("пусто")) + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? I18n.t(", есть новое сообщение") : ""), "data-k":c.lesson ? lid(c) + "|" + s.id : null, onclick:() => openCell(s, c)}, txt)); }),
     h("td", {class:"avg"}, avg(s))));
   return h("div", {class:"tw"}, h("table", {}, h("thead", {}, head0, head), h("tbody", {}, rows)));
 }
@@ -191,7 +191,7 @@ async function toggleSign(c){
 async function signAll(){
   const t = today(), todo = cols.filter(c => c.date <= t && !c.lesson?.signed_at);
   if (!todo.length) return say("Все колонки до сегодняшнего дня уже подписаны");
-  if (!confirm("Подписать колонок: " + todo.length + "? Ученики и родители увидят оценки в них.")) return;
+  if (!confirm(I18n.t("Подписать колонок: {n}? Ученики и родители увидят оценки в них.", {n:todo.length}))) return;
   const now = new Date().toISOString(), have = todo.filter(c => c.lesson).map(c => c.lesson.id), missing = todo.filter(c => !c.lesson);
   try {
     if (have.length){ const r = await db.from("lessons").update({signed_at:now}).in("id", have); if (r.error) throw r.error; }
@@ -236,7 +236,7 @@ function openCell(s, c){
     } catch (e) { fail(e); }
   };
   if (c.lesson) openChat(); else chatBox.append(h("button", {class:"btn ghost", type:"button", onclick:openChat}, "Начать чат по этому уроку"));
-  show(h("h2", {}, s.name), h("p", {class:"sub"}, wd(c.date) + ", " + fmt(c.date) + (c.no ? " · " + c.no + " урок" : "") + (c.lesson?.topic ? " · " + c.lesson.topic : "")),
+  show(h("h2", {}, s.name), h("p", {class:"sub"}, wd(c.date) + ", " + fmt(c.date) + (c.no ? " · " + I18n.t("{n} урок", {n:c.no}) : "") + (c.lesson?.topic ? " · " + c.lesson.topic : "")),
     c.lesson?.signed_at ? "" : h("p", {class:"sub", style:"color:var(--pen)"}, "Колонка не подписана: ученики и родители пока не видят оценки."),
     h("h3", {}, "Оценка"), closed ? h("p", {class:"sub", style:"color:var(--pen)"}, "Месяц закрыт: оценки за него изменить нельзя. Посещаемость можно менять. Чтобы исправить оценку, попросите директора открыть колонку.")
       : isPast(c.date) ? h("p", {class:"sub", style:"color:var(--ok)"}, "Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until) + ": оценки можно менять.") : "",
@@ -266,7 +266,7 @@ async function openLesson(c){
     list.replaceChildren(...(data.length ? data.map(f => h("li", {}, h("span", {class:"n"}, f.name + " ", h("small", {}, size(f.size))),
       h("button", {class:"mini", type:"button", onclick:async () => { const r = await db.storage.from("lesson-materials").createSignedUrl(f.path, 60, {download:f.name});
         if (r.error) return fail(r.error); const a = document.createElement("a"); a.href = r.data.signedUrl; a.click(); }}, "Скачать"),
-      h("button", {class:"mini del", type:"button", onclick:async () => { if (!confirm("Удалить файл «" + f.name + "»?")) return;
+      h("button", {class:"mini del", type:"button", onclick:async () => { if (!confirm(I18n.t("Удалить файл «{f}»?", {f:f.name}))) return;
         await db.storage.from("lesson-materials").remove([f.path]); const r = await db.from("lesson_files").delete().eq("id", f.id); if (r.error) return fail(r.error); loadFiles(); }}, "Удалить")))
       : [h("li", {}, h("small", {}, "Файлов пока нет."))]));
   };
@@ -291,7 +291,7 @@ async function openLesson(c){
     if (r.error){ save.disabled = false; return fail(r.error); }
     l.lesson_type = ty.value; l.topic = t.value.trim(); l.homework = hw.value.trim(); render(); dlg.close(); say("Урок сохранён");
   };
-  show(h("h2", {}, "Урок"), h("p", {class:"sub"}, A.classes.name + " · " + A.subjects.name + (A.class_groups ? " · " + A.class_groups.name : "") + " · " + wd(c.date) + ", " + fmt(c.date) + (c.no ? ", " + c.no + " урок" : "")),
+  show(h("h2", {}, "Урок"), h("p", {class:"sub"}, A.classes.name + " · " + A.subjects.name + (A.class_groups ? " · " + A.class_groups.name : "") + " · " + wd(c.date) + ", " + fmt(c.date) + (c.no ? ", " + I18n.t("{n} урок", {n:c.no}) : "")),
     label("Тип урока", ty), label("Тема урока", t), label("Домашнее задание", hw),
     h("h3", {}, "Материалы (до 10 МБ каждый)"), list, label("Прикрепить файлы", up), upMsg,
     h("div", {class:"acts"}, save, sigBtn, closeBtn()));

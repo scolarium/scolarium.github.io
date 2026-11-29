@@ -20,7 +20,7 @@ function h(tag, props = {}, ...kids){
 }
 function oops(e){ const m = document.getElementById("msg"); m.textContent = "Ошибка: " + (e.message || e); m.hidden = false; clearTimeout(msgTimer); msgTimer = setTimeout(() => m.hidden = true, 6000); }
 const fmt = d => d.slice(8,10) + "." + d.slice(5,7);
-const wd = d => new Date(d + "T00:00").toLocaleDateString("ru", {weekday:"short"});
+const wd = d => new Date(d + "T00:00").toLocaleDateString(I18n.locale, {weekday:"short"});
 const iso = d => d.toLocaleDateString("sv");
 const today = () => iso(new Date());
 const shiftMonth = (m, n) => { const d = new Date(+m.slice(0,4), +m.slice(5,7) - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
@@ -31,7 +31,7 @@ const tname = id => ASG.find(a => a.teacher_id === id)?.profiles?.full_name || "
 const note = t => h("p", {class:"note"}, t);
 const addTo = (d, n) => { const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return iso(x); };
 const mondayOf = () => { const x = new Date(); x.setDate(x.getDate() - ((x.getDay() || 7) - 1)); return iso(x); };
-const fmtLong = d => new Date(d + "T00:00").toLocaleDateString("ru", {weekday:"long", day:"numeric", month:"long"});
+const fmtLong = d => new Date(d + "T00:00").toLocaleDateString(I18n.locale, {weekday:"long", day:"numeric", month:"long"});
 const sizeKb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ";
 async function download(f){
   const u = await db.storage.from("lesson-materials").createSignedUrl(f.path, 60, {download:f.name}); if (u.error) return oops(u.error);
@@ -144,7 +144,7 @@ const SEMESTERS = Years.SEMESTERS;
 let semSel = today() <= SEMESTERS[0].end ? 1 : 2;   // 1, 2 или 0 = весь год
 const semOf = d => d < SEMESTERS[1].start ? 0 : 1;
 const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
-const num = n => n.toLocaleString("ru", {maximumFractionDigits:2});
+const num = n => n.toLocaleString(I18n.locale, {maximumFractionDigits:2});
 
 async function vGrades(){
   const whole = semSel === 0, a0 = whole ? SEMESTERS[0].start : SEMESTERS[semSel - 1].start, a1 = whole ? SEMESTERS[1].end : SEMESTERS[semSel - 1].end;

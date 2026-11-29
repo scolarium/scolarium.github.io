@@ -58,7 +58,7 @@ function scheduleSection(){
   if (!SLOTS.length) return {key:"schedule", name:"Расписание", title:"Расписание класса", empty:"Расписание класса пока не составлено."};
   const dd = SLOTS.some(s => s.weekday === 6) ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5], maxNo = Math.max(...SLOTS.map(s => s.lesson_no));
   const rows = Array.from({length:maxNo}, (_, i) => i + 1).map(n => [{v:n, align:"center", bold:true}, ...dd.map(d => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const a = ASG.find(x => x.id === s.assignment_id);
-    return a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : "") + "\n" + (a.profiles?.full_name || "") + (s.room ? " · каб. " + s.room : ""); }).join("\n\n"))]);
+    return a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : "") + "\n" + (a.profiles?.full_name || "") + (s.room ? " · " + I18n.t("каб. {r}", {r:s.room}) : ""); }).join("\n\n"))]);
   return {key:"schedule", name:"Расписание", title:"Расписание класса", head:["№", ...dd.map(d => DAYS_FULL[d])], rows, widths:[5, ...dd.map(() => 26)], leftCols:1, pdfWidths:[22, ...dd.map(() => "*")], headHeight:24};
 }
 function summarySection(extra){
@@ -88,12 +88,12 @@ async function buildReport(opts){
   if (opts.schedule) sections.push(scheduleSection());
   return sections;
 }
-const reportLines = () => ["Класс " + C.name + ", учебный год " + C.school_year, "Выгрузил: " + ME.full_name, "Сформировано: " + new Date().toLocaleString("ru")];
+const reportLines = () => ["Класс " + C.name + ", учебный год " + C.school_year, "Выгрузил: " + ME.full_name, "Сформировано: " + new Date().toLocaleString(I18n.locale)];
 
 async function reportXlsx(sections, file){
   await Exp.xlsx({file, sheets:sections.map(s => s.empty
     ? {name:s.name, title:s.title, lines:[...reportLines(), s.empty], head:["Нет данных"], rows:[], widths:[40]}
-    : {name:s.name, title:s.title + " — класс " + C.name, lines:[...reportLines(), ...(s.note ? [s.note] : [])], head:s.head, rows:s.rows, widths:s.widths, leftCols:s.leftCols, freezeCols:s.freezeCols || 0, headHeight:s.headHeight})});
+    : {name:s.name, title:I18n.tr(s.title) + " — " + I18n.t("класс {c}", {c:C.name}), lines:[...reportLines(), ...(s.note ? [s.note] : [])], head:s.head, rows:s.rows, widths:s.widths, leftCols:s.leftCols, freezeCols:s.freezeCols || 0, headHeight:s.headHeight})});
 }
 async function reportPdf(sections, file){
   const content = [Exp.h1("Класс " + C.name + ": отчёт"), ...reportLines().map(l => Exp.p(l))];
@@ -119,7 +119,7 @@ function openExport(){
       status.textContent = "Собираю данные…";
       const sections = await buildReport(opts);
       status.textContent = kind === "xlsx" ? "Формирую файл Excel…" : "Формирую PDF… При первой выгрузке это занимает чуть больше времени.";
-      const file = "Класс_" + C.name + "_" + (opts.sel === 0 ? "весь_год" : SEMESTERS[opts.sel - 1].label.replace(" ", "_")) + "_" + today();
+      const file = I18n.t("Класс") + "_" + C.name + "_" + (opts.sel === 0 ? I18n.t("весь_год") : I18n.tr(SEMESTERS[opts.sel - 1].label).replace(" ", "_")) + "_" + today();
       await (kind === "xlsx" ? reportXlsx(sections, file) : reportPdf(sections, file));
       dlg.close();
     } catch (e) { status.textContent = ""; oops(e); }

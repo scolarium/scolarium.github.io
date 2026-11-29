@@ -79,7 +79,7 @@ function vBreaks(){
     say("Добавлено"); load(); }}, label("С даты", f), label("По дату (включительно)", t), label("Название", n), h("button", {class:"btn"}, "Добавить"));
   t.required = false;
   const rows = breaks.map(b => h("div", {class:"r"}, h("span", {class:"t"}, fmtD(b.start_date) + (b.end_date !== b.start_date ? " — " + fmtD(b.end_date) : "") + (b.note ? " · " + b.note : "")),
-    h("button", {class:"mini", type:"button", onclick:async () => { if (!confirm("Удалить запись?")) return;
+    h("button", {class:"mini", type:"button", onclick:async () => { if (!confirm(I18n.t("Удалить запись?"))) return;
       const r = await db.from("school_breaks").delete().eq("id", b.id); if (r.error) return fail(r.error); load(); }}, "Удалить")));
   return h("div", {}, h("p", {class:"sub"}, "В эти даты уроки не появляются в журналах учителей. Один выходной день: укажите только первую дату."), form,
     rows.length ? h("div", {class:"list"}, rows) : h("p", {class:"note"}, "Каникул и выходных пока нет."));
