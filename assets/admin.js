@@ -311,24 +311,39 @@ function vUnlocks(){
   const fd = d => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
   const asg = S.ta.slice().sort((a, b) => person(a.teacher_id).localeCompare(person(b.teacher_id), "ru") || className(a.class_id).localeCompare(className(b.class_id), "ru", {numeric:true}));
   const subj = id => (S.subjects.find(x => x.id === id) || {}).name || "—", grp = id => S.groups.find(g => g.id === id)?.name;
-  const a = h("select", {required:true}, h("option", {value:""}, "Учитель — класс — предмет"),
-        asg.map(x => h("option", {value:x.id}, person(x.teacher_id) + " — " + className(x.class_id) + " — " + subj(x.subject_id) + (grp(x.group_id) ? " (" + grp(x.group_id) + ")" : "")))),
+  const teacherIds = [...new Set(asg.map(x => x.teacher_id))], classIds = [...new Set(asg.map(x => x.class_id))].sort((a, b) => className(a).localeCompare(className(b), "ru", {numeric:true}));
+  // «для кого»: все учителя / класс / один учитель / один журнал
+  const a = h("select", {required:true}, h("option", {value:""}, "Выберите, для кого открыть"),
+        h("optgroup", {label:"Сразу для многих"}, h("option", {value:"all"}, "Все учителя — все журналы (" + asg.length + ")"),
+          classIds.map(c => h("option", {value:"class:" + c}, "Все учителя класса " + className(c))), teacherIds.map(t => h("option", {value:"teacher:" + t}, "Все журналы учителя " + person(t)))),
+        h("optgroup", {label:"Один журнал"}, asg.map(x => h("option", {value:"a:" + x.id}, person(x.teacher_id) + " — " + className(x.class_id) + " — " + subj(x.subject_id) + (grp(x.group_id) ? " (" + grp(x.group_id) + ")" : "")))),
+      ),
         f1 = h("input", {type:"date", required:true, value:iso(first)}), f2 = h("input", {type:"date", required:true, value:iso(last)}),
         u = h("input", {type:"date", required:true, value:iso(until)}), nt = h("input", {maxlength:200, placeholder:"Например: исправление после контрольной"});
+  const pick = v => v === "all" ? asg : v.startsWith("class:") ? asg.filter(x => x.class_id === Number(v.slice(6))) : v.startsWith("teacher:") ? asg.filter(x => x.teacher_id === v.slice(8)) : asg.filter(x => x.id === Number(v.slice(2)));
   const f = h("form", {class:"row", onsubmit:e => { e.preventDefault();
-    const x = S.ta.find(t => t.id === Number(a.value));
-    if (!x) return say("Выберите учителя, класс и предмет", false);
+    const list = a.value ? pick(a.value) : [];
+    if (!list.length) return say("Выберите, для кого открыть", false);
     if (f1.value > f2.value) return say("Дата «с» не может быть позже даты «по»", false);
     if (u.value < day()) return say("Срок открытия уже прошёл", false);
-    run(db.from("grade_unlocks").insert({teacher_id:x.teacher_id, class_id:x.class_id, subject_id:x.subject_id, group_id:x.group_id, from_date:f1.value, to_date:f2.value, open_until:u.value, note:nt.value.trim()}),
-        "Колонки открыты до " + fd(u.value)); }},
-    label("Журнал", a), label("Колонки с даты", f1), label("по дату", f2), label("Открыть до (включительно)", u), label("Примечание", nt),
+    if (list.length > 1 && !confirm(I18n.t("Открыть колонки сразу для {n} журналов (учителей: {k})?", {n:list.length, k:new Set(list.map(x => x.teacher_id)).size}))) return;
+    run(db.from("grade_unlocks").insert(list.map(x => ({teacher_id:x.teacher_id, class_id:x.class_id, subject_id:x.subject_id, group_id:x.group_id, from_date:f1.value, to_date:f2.value, open_until:u.value, note:nt.value.trim()}))),
+        list.length > 1 ? "Колонки открыты до " + fd(u.value) + ": журналов " + list.length : "Колонки открыты до " + fd(u.value)); }},
+    label("Для кого открыть", a), label("Колонки с даты", f1), label("по дату", f2), label("Открыть до (включительно)", u), label("Примечание", nt),
     h("button", {class:"btn"}, "Открыть колонки"));
-  const rows = S.un.map(x => { const live = x.open_until >= day(); return h("tr", {}, h("td", {}, person(x.teacher_id)), h("td", {}, className(x.class_id)), h("td", {}, subj(x.subject_id) + (grp(x.group_id) ? " (" + grp(x.group_id) + ")" : "")),
-    h("td", {}, fd(x.from_date) + " — " + fd(x.to_date)), h("td", {}, fd(x.open_until)), h("td", {style:"color:var(" + (live ? "--ok" : "--muted") + ")"}, live ? "Действует" : "Истекло"),
-    h("td", {}, x.note), h("td", {}, delBtn(() => run(db.from("grade_unlocks").delete().eq("id", x.id), live ? "Колонки закрыты снова" : "Запись удалена")))); });
+  // записи, созданные одним действием (одинаковые даты, срок, примечание и время создания), показываем одной строкой
+  const groups = []; const byKey = new Map();
+  S.un.forEach(x => { const k = [x.created_at, x.from_date, x.to_date, x.open_until, x.note, x.created_by].join("|"); let g = byKey.get(k); if (!g){ g = {k, rows:[]}; byKey.set(k, g); groups.push(g); } g.rows.push(x); });
+  const rows = groups.map(g => { const x = g.rows[0], n = g.rows.length, live = x.open_until >= day(), ids = g.rows.map(r => r.id);
+    const ts = new Set(g.rows.map(r => r.teacher_id)), cs = new Set(g.rows.map(r => r.class_id));
+    const tCell = n === 1 ? person(x.teacher_id) : ts.size === 1 ? person(x.teacher_id) : ts.size >= teacherIds.length ? "Все учителя" : "Учителей: " + ts.size;
+    const cCell = n === 1 ? className(x.class_id) : cs.size === 1 ? className(x.class_id) : cs.size >= classIds.length ? "Все классы" : "Классов: " + cs.size;
+    const sCell = n === 1 ? subj(x.subject_id) + (grp(x.group_id) ? " (" + grp(x.group_id) + ")" : "") : "Журналов: " + n;
+    return h("tr", {}, h("td", {}, tCell), h("td", {}, cCell), h("td", {}, sCell),
+      h("td", {}, fd(x.from_date) + " — " + fd(x.to_date)), h("td", {}, fd(x.open_until)), h("td", {style:"color:var(" + (live ? "--ok" : "--muted") + ")"}, live ? "Действует" : "Истекло"),
+      h("td", {}, x.note), h("td", {}, delBtn(() => run(db.from("grade_unlocks").delete().in("id", ids), live ? "Колонки закрыты снова" : "Запись удалена")))); });
   return h("div", {}, h("h1", {}, "Открытие колонок"),
-    h("p", {class:"sub"}, "Оценки за прошедший месяц закрываются автоматически в 00:00 первого числа, для всех, включая администраторов. Здесь директор может открыть колонки с нужными датами для конкретного журнала до выбранного числа: в эти дни учитель сможет ставить и менять оценки. После срока колонки закроются сами. Кнопка «Удалить» закрывает колонки раньше срока."), f,
+    h("p", {class:"sub"}, "Оценки за прошедший месяц закрываются автоматически в 00:00 первого числа, для всех, включая администраторов. Здесь директор может открыть колонки с нужными датами до выбранного числа: для одного журнала, для всех журналов учителя или класса, а также сразу для всех учителей. В эти дни учитель сможет ставить и менять оценки. После срока колонки закроются сами. Кнопка «Удалить» закрывает колонки раньше срока."), f,
     table(["Учитель","Класс","Предмет","Даты уроков","Открыто до","Статус","Примечание",""], rows, "Открытых колонок пока нет."));
 }
 

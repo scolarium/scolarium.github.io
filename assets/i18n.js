@@ -56,7 +56,7 @@
 
   // ───── перевод страницы (только если язык не русский) ─────
   const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "CODE", "PRE"]);
-  const ATTRS = ["placeholder", "title", "aria-label", "alt"];
+  const ATTRS = ["placeholder", "title", "aria-label", "alt", "label"];
   const inNo = el => !!(el && el.closest && el.closest('[translate="no"]'));
   function attrs(el){
     for (const a of ATTRS){ const v = el.getAttribute && el.getAttribute(a); if (v){ const r = tr(v); if (r !== null && r !== v) el.setAttribute(a, r); } }
