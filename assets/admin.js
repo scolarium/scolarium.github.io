@@ -55,7 +55,7 @@ function table(head, rows, empty){
   w.querySelectorAll("tbody tr").forEach(tr => [...tr.children].forEach((td, i) => { if (head[i] && !td.hasAttribute("colspan")) td.setAttribute("data-label", head[i]); }));
   return w;
 }
-const delBtn = (fn) => h("button", {class:"btn del", type:"button", onclick:() => { if (confirm("Удалить запись?")) fn(); }}, "Удалить");
+const delBtn = (fn) => h("button", {class:"btn del", type:"button", onclick:() => { if (confirm(I18n.t("Удалить запись?"))) fn(); }}, "Удалить");
 
 const SVG = d => '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const ICONS = {
@@ -141,14 +141,14 @@ function vYear(){
     if (r.error) return say(r.error.message, false);
     const j = r.data; seen = JSON.stringify(args(true));
     const rows = j.classes.map(c => h("tr", {}, h("td", {}, c.from), h("td", {}, c.to || "—"), h("td", {}, pill(ACT[c.action]), c.note ? h("div", {class:"muted"}, c.note) : ""), h("td", {}, String(c.students))));
-    area.replaceChildren(h("div", {class:"note"}, "Классов перейдёт в следующий: ", h("b", {}, String(j.promoted)), " (учеников: " + j.students_moved + "). Выпуск: ", h("b", {}, String(j.graduated)), " (учеников: " + j.students_graduating + ")."
-        + (j.new_classes.length ? " Новые классы: " + j.new_classes.join(", ") + "." : "") + (j.skipped ? " Не распознано классов: " + j.skipped + "." : "")),
+    area.replaceChildren(h("div", {class:"note"}, "Классов перейдёт в следующий: ", h("b", {}, String(j.promoted)), " (учеников: " + j.students_moved + "). Выпуск: ", h("b", {}, String(j.graduated)), " (учеников: " + j.students_graduating + ").",
+        j.new_classes.length ? " Новые классы: " + j.new_classes.join(", ") + "." : "", j.skipped ? " Не распознано классов: " + j.skipped + "." : ""),
       table(["Сейчас", "Станет", "Что произойдёт", "Учеников"], rows, "Нет классов текущего года."));
     const ty = h("input", {placeholder:j.to_year, autocomplete:"off", "aria-label":"Подтверждение: введите " + j.to_year}), go = h("button", {class:"btn", type:"button", disabled:true}, "Перевести школу на " + j.to_year);
     ty.oninput = () => { go.disabled = ty.value.trim() !== j.to_year; };
     go.onclick = async () => {
       if (seen !== JSON.stringify(args(true))) return say("Параметры изменились: сначала снова нажмите «Показать, что изменится».", false);
-      if (!confirm("Перевести школу на " + j.to_year + "? Отменить это кнопкой нельзя.")) return;
+      if (!confirm(I18n.t("Перевести школу на {y}? Отменить это кнопкой нельзя.", {y:j.to_year}))) return;
       go.disabled = true;
       const x = await db.rpc("rollover_school_year", args(false));
       if (x.error){ go.disabled = false; return say(x.error.message, false); }
@@ -168,7 +168,7 @@ function vYear(){
   out.push(...sec("Учебные годы"), table(["Год", "I семестр", "II семестр", ""], S.years.map(y => h("tr", {}, h("td", {}, y.name),
     h("td", {}, fd(y.sem1_start) + " — " + fd(y.sem1_end)), h("td", {}, fd(y.sem2_start) + " — " + fd(y.sem2_end)), h("td", {}, y.is_current ? pill(["Текущий", "ok"]) : pill(["Архив", "mute"])))), "Годов пока нет."));
   if (S.ylog.length) out.push(...sec("Журнал переходов"), table(["Когда", "Переход", "Кто", "Классов", "Выпуск"], S.ylog.map(l => { const cs = (l.plan?.classes || []);
-    return h("tr", {}, h("td", {}, new Date(l.performed_at).toLocaleString("ru")), h("td", {}, l.from_year + " → " + l.to_year), h("td", {}, person(l.performed_by)),
+    return h("tr", {}, h("td", {}, new Date(l.performed_at).toLocaleString(I18n.locale)), h("td", {}, l.from_year + " → " + l.to_year), h("td", {}, person(l.performed_by)),
       h("td", {}, String(cs.filter(c => c.action === "promote").length)), h("td", {}, String(cs.filter(c => c.action === "graduate").length))); }), ""));
 
   // 4. архив

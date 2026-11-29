@@ -7,7 +7,7 @@
 // Пользовательский текст (сообщения чата, темы уроков) помечайте translate="no": такие блоки не переводятся.
 (() => {
   const LANGS = {ru:{label:"RU", locale:"ru-RU"}, ro:{label:"RO", locale:"ro-RO"}};
-  const PACKS = ["common", "login", "landing"];   // шаги 1–2; следующие шаги дописывают сюда имена пакетов
+  const PACKS = ["common", "login", "landing", "data", "admin"];   // шаги 1–3; следующие шаги дописывают сюда имена пакетов
 
   const me = document.currentScript, ver = ((me && /[?&]v=([\w.-]+)/.exec(me.src)) || [])[1] || "";
   let lang = "ru";
@@ -18,7 +18,7 @@
   } catch {}
   const root = document.documentElement; root.lang = lang;
 
-  const MAP = {}, TPL = {}, PAT = {};
+  const MAP = {}, TPL = {}, PAT = {}, GL = {};
   const norm = s => String(s).replace(/\s+/g, " ").trim();
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function add(l, obj){
@@ -31,10 +31,17 @@
       p.push({re, v});
     }
   }
+  // Глоссарий: названия из базы данных (предметы, группы), которые нужно переводить и внутри составных строк: «7А — Математика; 8А — Физика»
+  function glossary(l, obj){ const g = GL[l] ??= {map:new Map(), re:null}; for (const [k, v] of Object.entries(obj)) g.map.set(norm(k), v); g.re = null; }
+  function gloss(s){
+    const g = GL[lang]; if (!g || !g.map.size || !/[А-Яа-яЁё]/.test(s)) return s;
+    g.re ??= new RegExp("(?<![\\p{L}\\p{N}])(" + [...g.map.keys()].sort((a, b) => b.length - a.length).map(esc).join("|") + ")(?![\\p{L}\\p{N}])", "gu");
+    return s.replace(g.re, m => g.map.get(m));
+  }
   function lookup(core){
     const r = MAP[lang]?.get(core); if (r != null) return r;
-    for (const p of PAT[lang] || []){ const x = p.re.exec(core); if (x) return p.v.replace(/\{(\w+)\}/g, (_, n) => x.groups[n] ?? ""); }
-    return null;
+    for (const p of PAT[lang] || []){ const x = p.re.exec(core); if (x) return gloss(p.v.replace(/\{(\w+)\}/g, (_, n) => x.groups[n] ?? "")); }
+    const g = gloss(core); return g !== core ? g : null;
   }
   // для строк, которые собираются в коде: I18n.t("Класс {c}", {c:"7А"})
   function t(ru, vars){
@@ -104,7 +111,7 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountSwitcher); else mountSwitcher();
 
-  window.I18n = {add, t, get lang(){ return lang; }, get locale(){ return LANGS[lang].locale; }, languages:LANGS,
+  window.I18n = {add, glossary, t, get lang(){ return lang; }, get locale(){ return LANGS[lang].locale; }, languages:LANGS,
     set(l){ if (!LANGS[l]) return; try { localStorage.setItem("lang", l); } catch {} const u = new URL(location.href); u.searchParams.delete("lang"); location.href = u.toString(); },
     translatePage};
 })();
