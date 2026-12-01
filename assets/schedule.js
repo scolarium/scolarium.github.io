@@ -1,8 +1,8 @@
 
 const db = supabase.createClient("https://hqjctkusvriltgxosrlf.supabase.co", "sb_publishable_1jZ3GuZtNljcclg3zzyzoQ_qksUFylO");
 const DAYS = ["","Пн","Вт","Ср","Чт","Пт","Сб"], DAYS_FULL = ["","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
-const TABS = [["classes","По классам"],["teachers","По учителям"],["breaks","Каникулы и нерабочие дни"]];
-let ME, classes = [], A = [], slots = [], breaks = [], tab = Route.tab("/schedule/", TABS.map(t => t[0]), "classes"), curClass = null, curTeacher = null, sat = false, msgTimer;
+const TABS = [["classes","По классам"],["teachers","По учителям"],["substitutions","Замены"],["breaks","Каникулы и нерабочие дни"]];
+let ME, classes = [], A = [], slots = [], breaks = [], tab = Route.tab("/schedule/", TABS.map(t => t[0]), "classes"), curClass = null, curTeacher = null, subs = [], staff = [], subsErr = "", subFrom = null, subTo = null, subNote = "", sat = false, msgTimer;
 const dlg = document.getElementById("dlg");
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
@@ -27,12 +27,15 @@ const sub = a => a.subjects.name + (a.class_groups ? " (" + a.class_groups.name 
 const surname = a => a?.profiles?.full_name || "—";   // полностью: фамилия и имя
 
 async function load(){
-  const [c, a, s, b] = await Promise.all([
+  const [c, a, s, b, sb, pf] = await Promise.all([
     db.from("classes").select("*"),
     db.from("teacher_assignments").select("id, class_id, subject_id, teacher_id, group_id, subjects(name), class_groups(name, division), profiles!teacher_assignments_teacher_id_fkey(full_name)"),
     db.from("schedule_slots").select("*"),
-    db.from("school_breaks").select("*").order("start_date")]);
-  const bad = [c,a,s,b].find(r => r.error); if (bad) return fail(bad.error);
+    db.from("school_breaks").select("*").order("start_date"),
+    db.from("substitutions").select("*").gte("lesson_date", addDays(todayStr(), -60)).order("lesson_date").order("lesson_no"),
+    db.from("profiles").select("id, full_name, role").in("role", ["teacher","admin"])]);
+  const bad = [c,a,s,b,pf].find(r => r.error); if (bad) return fail(bad.error);
+  subsErr = sb.error ? (sb.error.message || "ошибка") : ""; subs = sb.data || []; staff = pf.data;
   classes = c.data.filter(x => !x.archived_at).sort((x,y) => x.name.localeCompare(y.name, "ru", {numeric:true})); A = a.data; slots = s.data; breaks = b.data;
   curClass ??= classes[0]?.id; curTeacher ??= [...new Set(A.map(x => x.teacher_id))][0];
   render();
@@ -40,7 +43,7 @@ async function load(){
 
 function render(){
   document.getElementById("tabs").replaceChildren(...TABS.map(([k,t]) => h("button", {role:"tab", "aria-selected":k === tab, onclick:() => { tab = k; Route.go("/schedule/", k); render(); }}, t)));
-  document.getElementById("view").replaceChildren(({classes:vClasses, teachers:vTeachers, breaks:vBreaks})[tab]());
+  document.getElementById("view").replaceChildren(({classes:vClasses, teachers:vTeachers, substitutions:vSubs, breaks:vBreaks})[tab]());
 }
 
 // сетка «урок × день»; cellFor(day, no) -> массив строк-записей; onClick необязателен
@@ -83,6 +86,89 @@ function vBreaks(){
       const r = await db.from("school_breaks").delete().eq("id", b.id); if (r.error) return fail(r.error); load(); }}, "Удалить")));
   return h("div", {}, h("p", {class:"sub"}, "В эти даты уроки не появляются в журналах учителей. Один выходной день: укажите только первую дату."), form,
     rows.length ? h("div", {class:"list"}, rows) : h("p", {class:"note"}, "Каникул и выходных пока нет."));
+}
+
+// ── Замены ──────────────────────────────────────────────────────────────
+function todayStr(){ return new Date().toLocaleDateString("sv", {timeZone:"Europe/Chisinau"}); }
+function addDays(d, n){ const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("sv"); }
+const dowOf = d => new Date(d + "T00:00").getDay();   // 1 = Пн … 6 = Сб, 0 = Вс (как weekday в расписании)
+const staffName = id => staff.find(x => x.id === id)?.full_name || "—";
+const byName = (a, b) => staffName(a.id ?? a).localeCompare(staffName(b.id ?? b), "ru");
+const subAt = (assignmentId, date, no) => subs.find(x => x.assignment_id === assignmentId && x.lesson_date === date && x.lesson_no === no);
+// чем занят учитель в этот день и урок: название класса или null
+function busyWith(tid, date, no){
+  const s = slots.find(s => s.weekday === dowOf(date) && s.lesson_no === no && asg(s.assignment_id)?.teacher_id === tid && !subAt(s.assignment_id, date, no));
+  if (s) return cname(asg(s.assignment_id).class_id);
+  const x = subs.find(x => x.substitute_teacher_id === tid && x.lesson_date === date && x.lesson_no === no);
+  return x ? cname(x.class_id) : null;
+}
+async function addSub(date, s, tid){
+  const r = await db.from("substitutions").insert({assignment_id:s.assignment_id, lesson_date:date, lesson_no:s.lesson_no, substitute_teacher_id:tid, note:subNote.trim()});
+  return r.error;
+}
+async function cancelSub(x){
+  if (!confirm(I18n.t("Отменить замену?"))) return;
+  const r = await db.from("substitutions").delete().eq("id", x.id); if (r.error) return fail(r.error);
+  subs = subs.filter(y => y.id !== x.id); render(); say("Замена отменена");
+}
+
+function vSubs(){
+  if (subsErr) return h("p", {class:"note"}, "Замены ещё не подключены в базе: выполните файл substitutions.sql в Supabase → SQL Editor, затем обновите страницу. (" + subsErr + ")");
+  const ids = [...new Set(A.map(x => x.teacher_id))].sort((a, b) => byName(a, b));
+  if (!ids.length) return h("p", {class:"note"}, "Назначений учителей пока нет. Сделайте их в «Администрировании» → «Назначения».");
+  subFrom ??= todayStr(); subTo ??= subFrom;
+  const from = h("input", {type:"date", value:subFrom}), to = h("input", {type:"date", value:subTo, min:subFrom});
+  const apply = () => { subFrom = from.value || todayStr(); subTo = to.value && to.value >= subFrom ? to.value : subFrom;
+    if (subTo > addDays(subFrom, 30)){ subTo = addDays(subFrom, 30); say("Период ограничен 31 днём"); } render(); };
+  from.onchange = apply; to.onchange = apply;
+  const who = h("select", {onchange:e => { curTeacher = e.target.value; render(); }}, ids.map(id => h("option", {value:id, selected:id === curTeacher}, staffName(id))));
+  const note = h("input", {maxlength:200, value:subNote, placeholder:"Причина (необязательно): больничный, курсы…", oninput:e => { subNote = e.target.value; }});
+  const others = staff.filter(p => p.id !== curTeacher).sort((a, b) => byName(a, b));
+
+  const rows = [];
+  for (let d = subFrom; d <= subTo; d = addDays(d, 1)){
+    const wd = dowOf(d); if (!wd || breaks.some(b => d >= b.start_date && d <= b.end_date)) continue;
+    slots.filter(s => s.weekday === wd && asg(s.assignment_id)?.teacher_id === curTeacher).sort((a, b) => a.lesson_no - b.lesson_no).forEach(s => rows.push({date:d, s}));
+  }
+  const bulk = h("select", {}, h("option", {value:""}, "Один заменяющий на все уроки…"), others.map(p => h("option", {value:p.id}, p.full_name)));
+  const bulkBtn = h("button", {class:"btn", type:"button", onclick:async () => {
+    if (!bulk.value) return say("Выберите заменяющего", false);
+    const todo = rows.filter(r => !subAt(r.s.assignment_id, r.date, r.s.lesson_no)); if (!todo.length) return say("На все уроки замены уже назначены");
+    let ok = 0; const errs = [];
+    for (const r of todo){ const e = await addSub(r.date, r.s, bulk.value); if (e) errs.push(fmtD(r.date) + ", " + r.s.lesson_no + " ур.: " + e.message); else ok++; }
+    const q = await db.from("substitutions").select("*").gte("lesson_date", addDays(todayStr(), -60)).order("lesson_date").order("lesson_no"); if (!q.error) subs = q.data;
+    render(); say("Назначено замен: " + ok + (errs.length ? ". Не удалось: " + errs.join(" | ") : ""), !errs.length);
+  }}, "Назначить на все уроки");
+
+  const dayBox = [];
+  let lastDate = "";
+  for (const r of rows){
+    if (r.date !== lastDate){ lastDate = r.date; dayBox.push(h("h3", {}, DAYS_FULL[dowOf(r.date)] + ", " + fmtD(r.date))); }
+    const a = asg(r.s.assignment_id), x = subAt(r.s.assignment_id, r.date, r.s.lesson_no);
+    const what = r.s.lesson_no + " урок · " + cname(a.class_id) + " · " + sub(a) + (r.s.room ? " · каб. " + r.s.room : "");
+    if (x){
+      dayBox.push(h("div", {class:"r", style:"display:flex;gap:10px;align-items:center;padding:6px 0;flex-wrap:wrap"},
+        h("span", {style:"flex:1;min-width:200px"}, what + " → ", h("b", {}, staffName(x.substitute_teacher_id)), x.note ? " · " + x.note : ""),
+        h("button", {class:"mini", type:"button", onclick:() => cancelSub(x)}, "Отменить")));
+    } else {
+      const sel = h("select", {}, h("option", {value:""}, "Выберите заменяющего"), others.map(p => { const b = busyWith(p.id, r.date, r.s.lesson_no); return h("option", {value:p.id, disabled:!!b}, p.full_name + (b ? " — занят(а): " + b : "")); }));
+      dayBox.push(h("div", {class:"r", style:"display:flex;gap:10px;align-items:center;padding:6px 0;flex-wrap:wrap"},
+        h("span", {style:"flex:1;min-width:200px"}, what), sel,
+        h("button", {class:"mini", type:"button", onclick:async () => { if (!sel.value) return say("Выберите заменяющего", false);
+          const e = await addSub(r.date, r.s, sel.value); if (e) return fail(e);
+          const q = await db.from("substitutions").select("*").gte("lesson_date", addDays(todayStr(), -60)).order("lesson_date").order("lesson_no"); if (!q.error) subs = q.data;
+          render(); say("Замена назначена"); }}, "Назначить")));
+    }
+  }
+  const all = subs.filter(x => x.lesson_date >= subFrom && x.lesson_date <= subTo);
+  const list = all.map(x => { const a = asg(x.assignment_id); return h("div", {class:"r"},
+    h("span", {class:"t"}, fmtD(x.lesson_date) + " · " + x.lesson_no + " ур. · " + cname(x.class_id) + (a ? " · " + sub(a) : "") + ": " + staffName(x.original_teacher_id) + " → " + staffName(x.substitute_teacher_id) + (x.note ? " · " + x.note : "")),
+    h("button", {class:"mini", type:"button", onclick:() => cancelSub(x)}, "Отменить")); });
+  return h("div", {}, h("p", {class:"sub"}, "Выберите отсутствующего учителя и даты. Заменяющий увидит урок в своём журнале и сможет ставить оценки и отмечать посещаемость; у отсутствующего эти уроки исчезнут. Ученики и родители увидят пометку «замена»."),
+    h("div", {class:"panel"}, label("Отсутствует", who), label("С даты", from), label("По дату", to), label("Примечание", note)),
+    rows.length ? h("div", {class:"panel", style:"display:block"}, h("div", {style:"display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:8px"}, bulk, bulkBtn), dayBox)
+                : h("p", {class:"note"}, "У этого учителя в выбранные дни нет уроков по расписанию (или это выходные и каникулы)."),
+    h("h3", {}, "Все замены за период: " + all.length), all.length ? h("div", {class:"list"}, list) : h("p", {class:"note"}, "Замен за этот период пока нет."));
 }
 
 function openCell(d, n){

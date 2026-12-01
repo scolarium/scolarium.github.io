@@ -11,7 +11,7 @@ async function fetchAll(make){   // сервер отдаёт не больше 
   for (let i = 0; ; i += 1000){ const r = await make().range(i, i + 999); if (r.error) throw r.error; out = out.concat(r.data); if (r.data.length < 1000) return out; }
 }
 const DAYS_FULL = ["","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
-let ME, ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], students = [], cols = [], grades = {}, att = {}, UNREAD = new Map(), view = location.pathname.startsWith("/teacher/schedule") ? "schedule" : "journal", msgTimer;
+let ME, SUBIN = [], SUBOUT = [], ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], students = [], cols = [], grades = {}, att = {}, UNREAD = new Map(), view = location.pathname.startsWith("/teacher/schedule") ? "schedule" : "journal", msgTimer;
 const dlg = document.getElementById("dlg");
 dlg.addEventListener("close", () => Route.q({lesson:null}));
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
@@ -63,12 +63,23 @@ async function init(){
     .select("id, class_id, subject_id, group_id, classes(name, school_year), subjects(name), class_groups(name)").eq("teacher_id", me.id);
   if (error) return say("Не удалось загрузить ваши классы: " + error.message, false);
   ASSIGN = (data || []).sort((a,b) => (a.classes.name + a.subjects.name).localeCompare(b.classes.name + b.subjects.name, "ru", {numeric:true}));
+  // замены: где я заменяю (SUBIN) и где заменяют меня (SUBOUT). Если таблицы ещё нет в базе, журнал работает как раньше
+  const sb = await db.from("substitutions").select("*, classes(name, school_year), subjects(name), class_groups(name), orig:profiles!substitutions_original_teacher_id_fkey(full_name), subst:profiles!substitutions_substitute_teacher_id_fkey(full_name)")
+    .or("substitute_teacher_id.eq." + me.id + ",original_teacher_id.eq." + me.id).order("lesson_date");
+  if (!sb.error){
+    SUBIN = sb.data.filter(x => x.substitute_teacher_id === me.id); SUBOUT = sb.data.filter(x => x.original_teacher_id === me.id);
+    for (const x of SUBIN){
+      const gid = x.group_id ?? null;
+      if (ASSIGN.some(a => a.class_id === x.class_id && a.subject_id === x.subject_id && (a.group_id ?? null) === gid)) continue;
+      ASSIGN.push({id:"s" + x.class_id + "-" + x.subject_id + "-" + (gid ?? 0), class_id:x.class_id, subject_id:x.subject_id, group_id:gid, classes:x.classes, subjects:x.subjects, class_groups:x.class_groups, sub:true});
+    }
+  }
   if (!ASSIGN.length){
     return document.getElementById("grid").append(h("p", {class:"note"}, me.role === "admin"
       ? "Вам не назначен ни один класс и предмет. В «Администрирование» → «Назначения» назначьте себя."
       : "Вам пока не назначен ни один класс и предмет. Обратитесь в администрацию школы."));
   }
-  const [sl, br] = await Promise.all([db.from("schedule_slots").select("*").in("assignment_id", ASSIGN.map(a => a.id)), db.from("school_breaks").select("*")]);
+  const [sl, br] = await Promise.all([db.from("schedule_slots").select("*").in("assignment_id", ASSIGN.filter(a => !a.sub).map(a => a.id)), db.from("school_breaks").select("*")]);
   if (sl.error || br.error) return fail(sl.error || br.error);
   SLOTS = sl.data; BREAKS = br.data;
   const t = document.getElementById("tabs"); t.hidden = false;
@@ -86,7 +97,7 @@ function pick(a){
   Route.q({a:a.id, sem:sem.n, lesson:null});
   document.getElementById("title").textContent = "Журнал: " + a.classes.name + " · " + a.subjects.name + (a.class_groups ? " · " + a.class_groups.name + " группа" : "");
   const box = document.getElementById("pick");
-  box.replaceChildren(...ASSIGN.map(x => h("button", {type:"button", "aria-pressed":x.id === a.id, onclick:() => pick(x)}, aName(x))));
+  box.replaceChildren(...ASSIGN.map(x => h("button", {type:"button", "aria-pressed":x.id === a.id, onclick:() => pick(x)}, aName(x) + (x.sub ? " · замена" : ""))));
   Promise.all([db.from("students").select("profile_id, profiles!students_profile_id_fkey(full_name)").eq("class_id", a.class_id),
                a.group_id ? db.from("student_groups").select("student_id").eq("group_id", a.group_id) : Promise.resolve({data:null})]).then(([st, gr]) => {
     if (st.error || gr.error) return fail(st.error || gr.error);
@@ -99,11 +110,14 @@ function pick(a){
 // колонки журнала = уроки по расписанию за семестр (кроме каникул) + уже существующие уроки
 function buildCols(rows){
   const mine = SLOTS.filter(s => s.assignment_id === A.id), out = [];
+  const gone = new Set(SUBOUT.filter(x => x.assignment_id === A.id).map(x => x.lesson_date + "_" + x.lesson_no));   // меня на этих уроках заменяют
   for (let d = new Date(sem.start + "T00:00"); d.toLocaleDateString("sv") <= sem.end; d.setDate(d.getDate() + 1)){
     const date = d.toLocaleDateString("sv"), dow = d.getDay();
     if (!dow || BREAKS.some(b => date >= b.start_date && date <= b.end_date)) continue;
-    mine.filter(s => s.weekday === dow).sort((a,b) => a.lesson_no - b.lesson_no).forEach(s => out.push({date, no:s.lesson_no, lesson:null}));
+    mine.filter(s => s.weekday === dow && !gone.has(date + "_" + s.lesson_no)).sort((a,b) => a.lesson_no - b.lesson_no).forEach(s => out.push({date, no:s.lesson_no, lesson:null}));
   }
+  SUBIN.filter(x => x.class_id === A.class_id && x.subject_id === A.subject_id && (x.group_id ?? null) === (A.group_id ?? null) && x.lesson_date >= sem.start && x.lesson_date <= sem.end)
+    .forEach(x => out.push({date:x.lesson_date, no:x.lesson_no, lesson:null, sub:x}));
   for (const l of rows){ const c = out.find(x => x.date === l.lesson_date && x.no === l.lesson_no && !x.lesson); if (c) c.lesson = l; else out.push({date:l.lesson_date, no:l.lesson_no, lesson:l}); }
   // в архивном году колонок «по расписанию» нет: показываем только реально проведённые уроки
   return out.filter(c => !Years.archive || c.lesson).sort((a,b) => a.date.localeCompare(b.date) || (a.no ?? 99) - (b.no ?? 99));
@@ -151,6 +165,7 @@ function journal(){
   const head = h("tr", {class:"drow"}, h("th", {}, "Ученик"),
     cols.map(c => h("th", {class:isClosed(c.date) ? "cl" : "", title:isClosed(c.date) ? "Колонка закрыта: оценки изменить нельзя" : ""}, h("button", {class:"hd", type:"button", title:(c.lesson?.topic || "Тема не указана") + " — перейти к уроку", onclick:() => openLesson(c)},
       h("small", {}, wd(c.date)), fmt(c.date), c.no ? h("small", {}, I18n.t("{n} ур.", {n:c.no})) : "",
+        c.sub ? h("small", {class:"op", title:"Замена: вы ведёте этот урок вместо " + (c.sub.orig?.full_name || "другого учителя")}, "замена") : "",
         isPast(c.date) && !isClosed(c.date) ? h("small", {class:"op", title:"Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until)}, I18n.t("до {d}", {d:fmt(unlockFor(c.date).open_until)})) : ""),
       h("button", {class:"sig" + (c.lesson?.signed_at ? " on" : ""), type:"button", title:c.lesson?.signed_at ? "Колонка подписана: ученики видят оценки. Нажмите, чтобы снять подпись" : "Колонка не подписана: ученики и родители не видят оценки. Нажмите, чтобы подписать", onclick:() => toggleSign(c)}, c.lesson?.signed_at ? "✓ подписано" : "подписать"))),
     h("th", {class:"avg"}, "Средняя за семестр"));
@@ -159,15 +174,26 @@ function journal(){
       return h("td", {class:isClosed(c.date) ? "cl" : ""}, h("button", {type:"button", class:"cell" + (v ? (v <= 4 ? " low" : v >= 9 ? " hi" : v >= 7 ? " good" : " mid") : "") + (!v && txt ? " mk" : "") + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? " unread" : ""),
         "aria-label":s.name + ", " + fmt(c.date) + ": " + (txt || I18n.t("пусто")) + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? I18n.t(", есть новое сообщение") : ""), "data-k":c.lesson ? lid(c) + "|" + s.id : null, onclick:() => openCell(s, c)}, txt)); }),
     h("td", {class:"avg"}, avg(s))));
-  return h("div", {class:"tw"}, h("table", {}, h("thead", {}, head0, head), h("tbody", {}, rows)));
+  const outs = SUBOUT.filter(x => x.assignment_id === A.id && x.lesson_date >= sem.start && x.lesson_date <= sem.end);
+  const banner = outs.length ? h("p", {class:"note", style:"margin-bottom:12px"}, "Вас заменяют: " + outs.map(x => fmt(x.lesson_date) + ", " + x.lesson_no + " ур. — " + (x.subst?.full_name || "—")).join("; ") + ". Эти уроки в вашем журнале не отображаются.") : "";
+  return h("div", {}, banner, h("div", {class:"tw"}, h("table", {}, h("thead", {}, head0, head), h("tbody", {}, rows))));
 }
 
+function subPanel(){
+  const t = today(), up = [...SUBIN.filter(x => x.lesson_date >= t).map(x => ({x, mine:true})), ...SUBOUT.filter(x => x.lesson_date >= t).map(x => ({x, mine:false}))]
+    .sort((a, b) => a.x.lesson_date.localeCompare(b.x.lesson_date) || a.x.lesson_no - b.x.lesson_no).slice(0, 30);
+  if (!up.length) return "";
+  return h("div", {class:"panel", style:"display:block;margin-bottom:14px"}, h("h3", {}, "Замены"),
+    up.map(({x, mine}) => h("p", {style:"margin:4px 0"}, fmt(x.lesson_date) + " (" + wd(x.lesson_date) + "), " + x.lesson_no + " ур. · " + x.classes.name + " · " + x.subjects.name + (x.class_groups ? " (" + x.class_groups.name + ")" : "") + " — ",
+      mine ? h("b", {}, "вы заменяете " + (x.orig?.full_name || "—")) : h("b", {}, "вас заменяет " + (x.subst?.full_name || "—")), x.note ? " · " + x.note : "")));
+}
 function weekly(){
-  if (!SLOTS.length) return h("p", {class:"note"}, "Ваше расписание пока не составлено. Его создаёт администрация (директор или завуч).");
+  if (!SLOTS.length && !SUBIN.length && !SUBOUT.length) return h("p", {class:"note"}, "Ваше расписание пока не составлено. Его создаёт администрация (директор или завуч).");
+  if (!SLOTS.length) return subPanel();
   const days = SLOTS.some(s => s.weekday === 6) ? [1,2,3,4,5,6] : [1,2,3,4,5], maxNo = Math.max(8, ...SLOTS.map(s => s.lesson_no));
-  return Timetable.week({days, maxNo, dayName:d => DAYS_FULL[d],
+  return h("div", {}, subPanel(), Timetable.week({days, maxNo, dayName:d => DAYS_FULL[d],
     cell:(d, n) => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const a = ASSIGN.find(x => x.id === s.assignment_id);
-      return {key:a.subjects.name, title:a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : ""), sub:"Класс " + a.classes.name, room:s.room}; })});
+      return {key:a.subjects.name, title:a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : ""), sub:"Класс " + a.classes.name, room:s.room}; })}));
 }
 
 // урок создаётся в базе при первом обращении (оценка, тема, файлы)

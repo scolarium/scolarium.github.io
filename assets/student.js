@@ -100,6 +100,10 @@ async function vSchedule(){
   const r = await db.from("lessons").select("id, lesson_date, lesson_no, subject_id, teacher_id, group_id, topic, homework, lesson_files(id, name, path, size)")
     .eq("class_id", K.class_id).gte("lesson_date", dates[0]).lte("lesson_date", dates[dates.length - 1]).limit(1000);
   if (r.error) throw r.error;
+  // замены на этой неделе (если таблицы ещё нет в базе, расписание показывается как раньше)
+  const sq = await db.from("substitutions").select("assignment_id, lesson_date, lesson_no, substitute_teacher_id, note, subst:profiles!substitutions_substitute_teacher_id_fkey(full_name)")
+    .eq("class_id", K.class_id).gte("lesson_date", dates[0]).lte("lesson_date", dates[dates.length - 1]);
+  const SB = sq.error ? [] : sq.data;
   const LS = r.data.filter(mine), off = d => BREAKS.find(b => d >= b.start_date && d <= b.end_date);
   const bar = h("div", {class:"bar"},
     h("button", {class:"btn ghost", type:"button", "aria-label":"Предыдущая неделя", onclick:() => { weekStart = addTo(weekStart, -7); render(); }}, "←"),
@@ -107,10 +111,12 @@ async function vSchedule(){
     h("button", {class:"btn ghost", type:"button", "aria-label":"Следующая неделя", onclick:() => { weekStart = addTo(weekStart, 7); render(); }}, "→"),
     h("button", {class:"btn ghost", type:"button", onclick:() => { weekStart = mondayOf(); render(); }}, "Сегодня"));
   const tt = Timetable.week({days:dd, maxNo, dates, dayName:d => DAYS_FULL[d], off:k => { const br = off(dates[k]); return br ? (br.note || "нерабочий день") : null; },
-    cell:(d, n, k) => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const date = dates[k], a = ASG.find(x => x.id === s.assignment_id),
+    cell:(d, n, k) => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const date = dates[k], a0 = ASG.find(x => x.id === s.assignment_id),
+      sb = SB.find(x => x.assignment_id === s.assignment_id && x.lesson_date === date && x.lesson_no === n),
+      a = sb ? {...a0, teacher_id:sb.substitute_teacher_id, profiles:{full_name:sb.subst?.full_name || ""}} : a0,
       l = LS.find(x => x.lesson_date === date && x.lesson_no === n && x.subject_id === a.subject_id && x.teacher_id === a.teacher_id);
       return {key:a.subjects.name, title:a.subjects.name, sub:a.profiles?.full_name || "", room:s.room, text:l?.topic ? (l.topic.length > 48 ? l.topic.slice(0, 48) + "…" : l.topic) : "",
-        badges:[l?.homework ? "ДЗ" : "", l?.lesson_files?.length ? "📎 " + l.lesson_files.length : ""].filter(Boolean),
+        badges:[sb ? "замена" : "", l?.homework ? "ДЗ" : "", l?.lesson_files?.length ? "📎 " + l.lesson_files.length : ""].filter(Boolean),
         dot:!!(l && UNREAD.get(l.id + "|" + K.id)), dataK:l ? l.id + "|" + K.id : null, onclick:() => openLesson(a, s, date, l)}; })});
   return h("div", {}, bar, tt,
     h("p", {class:"muted", style:"margin-top:10px"}, "Нажмите на урок, чтобы увидеть тему, домашнее задание и материалы. «ДЗ» — есть домашнее задание, 📎 — есть файлы. Красная точка — новое сообщение от учителя в чате урока."));
