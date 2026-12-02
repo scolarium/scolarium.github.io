@@ -7,7 +7,7 @@
 // Пользовательский текст (сообщения чата, темы уроков) помечайте translate="no": такие блоки не переводятся.
 (() => {
   const LANGS = {ru:{label:"RU", locale:"ru-RU"}, ro:{label:"RO", locale:"ro-RO"}};
-  const PACKS = ["common", "login", "landing", "data", "admin", "teacher"];   // шаги 1–4; следующие шаги дописывают сюда имена пакетов
+  const PACKS = ["common", "login", "landing", "data", "admin", "teacher", "cabinet"];   // шаги 1–4; следующие шаги дописывают сюда имена пакетов
 
   const me = document.currentScript, ver = ((me && /[?&]v=([\w.-]+)/.exec(me.src)) || [])[1] || "";
   let lang = "ru";

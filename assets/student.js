@@ -32,7 +32,7 @@ const note = t => h("p", {class:"note"}, t);
 const addTo = (d, n) => { const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return iso(x); };
 const mondayOf = () => { const x = new Date(); x.setDate(x.getDate() - ((x.getDay() || 7) - 1)); return iso(x); };
 const fmtLong = d => new Date(d + "T00:00").toLocaleDateString(I18n.locale, {weekday:"long", day:"numeric", month:"long"});
-const sizeKb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ";
+const sizeKb = n => n > 1048576 ? I18n.t("{n} МБ", {n:(n / 1048576).toFixed(1)}) : I18n.t("{n} КБ", {n:Math.max(1, Math.round(n / 1024))});
 async function download(f){
   const u = await db.storage.from("lesson-materials").createSignedUrl(f.path, 60, {download:f.name}); if (u.error) return oops(u.error);
   const a = document.createElement("a"); a.href = u.data.signedUrl; a.click();
@@ -125,7 +125,7 @@ async function vSchedule(){
 async function openLesson(a, s, date, l){
   const chatBox = h("div", {class:"chat-wrap"});
   if (l) chatBox.append(Chat.mount({lessonId:l.id, studentId:K.id, meId:ME.id, onError:oops, alive:() => dlg.open && chatBox.isConnected,
-    hint:"Один общий чат по этому уроку: его видят " + (a.profiles?.full_name || "учитель") + ", " + K.name + (ME.role === "parent" ? " и родители ученика" : " и его родители") + ". Для каждого урока чат отдельный.",
+    hint:"Один общий чат по этому уроку: его видят " + (a.profiles?.full_name || I18n.t("учитель")) + ", " + K.name + (ME.role === "parent" ? " и родители ученика" : " и его родители") + ". Для каждого урока чат отдельный.",
     onRead:() => { const k = l.id + "|" + K.id; if (UNREAD.delete(k)) document.querySelectorAll('.tt-tile[data-k="' + k + '"]').forEach(b => b.classList.remove("unread")); }}));
   const filled = l && (l.topic || l.homework || l.lesson_files.length), extra = h("div");
   dlg.replaceChildren(...[h("h2", {}, a.subjects.name),
@@ -151,6 +151,7 @@ let semSel = today() <= SEMESTERS[0].end ? 1 : 2;   // 1, 2 или 0 = весь 
 const semOf = d => d < SEMESTERS[1].start ? 0 : 1;
 const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
 const num = n => n.toLocaleString(I18n.locale, {maximumFractionDigits:2});
+const ABBR = I18n.lang === "ro" ? {absent:"a", excused:"m", late:"î"} : {absent:"н", excused:"у", late:"оп"};   // краткие отметки в таблице оценок
 
 async function vGrades(){
   const whole = semSel === 0, a0 = whole ? SEMESTERS[0].start : SEMESTERS[semSel - 1].start, a1 = whole ? SEMESTERS[1].end : SEMESTERS[semSel - 1].end;
@@ -178,7 +179,7 @@ async function vGrades(){
       const per = [0, 1].map(i => { const v = items.filter(x => semOf(x.date) === i).map(x => x.value); return v.length ? {avg:mean(v), fin:Math.round(mean(v))} : null; });
       const year = per[0] && per[1] ? Math.round((per[0].fin + per[1].fin) / 2) : null;
       const cell = p => h("td", {}, p ? [h("div", {}, h("b", {style:"font-family:var(--serif);font-size:1.1rem"}, num(p.avg))), h("small", {}, "оценка за семестр: " + p.fin)] : "—");
-      return items.length ? h("tr", {}, h("td", {}, s.name), cell(per[0]), cell(per[1]), h("td", {}, year ? [h("div", {}, h("b", {style:"font-family:var(--serif);font-size:1.1rem"}, String(year))), h("small", {}, "из " + num((per[0].fin + per[1].fin) / 2))] : "—")) : null; }).filter(Boolean);
+      return items.length ? h("tr", {}, h("td", {}, s.name), cell(per[0]), cell(per[1]), h("td", {}, year ? [h("div", {}, h("b", {style:"font-family:var(--serif);font-size:1.1rem"}, String(year))), h("small", {}, I18n.t("из {n}", {n:num((per[0].fin + per[1].fin) / 2)}))] : "—")) : null; }).filter(Boolean);
     return h("div", {}, bar, stats,
       rows.length ? h("div", {class:"tw"}, h("table", {class:"yr", style:"min-width:520px"}, h("thead", {}, h("tr", {}, h("th", {}, "Предмет"), h("th", {}, "I семестр: средний балл"), h("th", {}, "II семестр: средний балл"), h("th", {}, "Оценка за год"))), h("tbody", {}, rows)))
                   : note("Оценок за учебный год пока нет."),
@@ -188,8 +189,8 @@ async function vGrades(){
     const items = [...s.items.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.no ?? 0) - (b.no ?? 0)), vals = items.map(i => i.value).filter(Boolean);
     return h("div", {class:"card"}, h("div", {class:"row"}, h("b", {}, s.name),
       vals.length ? h("span", {style:"text-align:right"}, h("span", {class:"avg"}, "Средний балл: " + num(mean(vals))), h("div", {class:"muted"}, "Оценка за семестр: " + Math.round(mean(vals)))) : h("span", {class:"muted"}, "оценок нет")),
-      h("div", {class:"marks"}, items.map(i => { const txt = i.value ? String(i.value) : ({absent:"н", excused:"у", late:"оп"}[i.status] || "");
-        return h("span", {class:"chip" + (i.value ? (i.value <= 4 ? " low" : i.value >= 9 ? " hi" : i.value >= 7 ? "" : " mid") : "") + (!i.value ? " mk" : ""), title:fmt(i.date) + (i.topic ? " · " + i.topic : "") + (i.status ? " · " + ({absent:"отсутствовал", excused:"уважительная причина", late:"опоздал"}[i.status]) : "")}, txt); })));
+      h("div", {class:"marks"}, items.map(i => { const txt = i.value ? String(i.value) : (ABBR[i.status] || "");
+        return h("span", {class:"chip" + (i.value ? (i.value <= 4 ? " low" : i.value >= 9 ? " hi" : i.value >= 7 ? "" : " mid") : "") + (!i.value ? " mk" : ""), title:fmt(i.date) + (i.topic ? " · " + i.topic : "") + (i.status ? " · " + I18n.t({absent:"отсутствовал", excused:"уважительная причина", late:"опоздал"}[i.status]) : "")}, txt); })));
   });
   return h("div", {}, bar, h("p", {class:"muted", style:"margin:0 0 10px"}, fmt(a0) + "." + a0.slice(0, 4) + " — " + fmt(a1) + "." + a1.slice(0, 4)), stats, cards.length ? cards : note("За этот семестр оценок и отметок пока нет."), foot);
 }
