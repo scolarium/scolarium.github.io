@@ -4,7 +4,6 @@ const MONTHS = ["Январь","Февраль","Март","Апрель","Ма�
 const TYPES = ["Урок","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
 // Даты семестров текущего года лежат в базе (таблица school_years): см. years.js
 const SEMESTERS = Years.SEMESTERS;
-const FIELDS = ["topic", "hw"];   // порядок столбцов для вставки из Excel
 let ME, ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], rows = [], onlyEmpty = false, msgTimer;
 
 function h(tag, props = {}, ...kids){
@@ -118,17 +117,16 @@ async function save(){
 const val = (r, f) => f === "topic" ? r.topic : r.hw;
 function setVal(r, f, v){ if (f === "topic") r.topic = v; else r.hw = v; }
 
-// вставка из Excel: несколько строк и столбцов раскладываются по урокам подряд
-function onPaste(e, vis, i, f){
-  const txt = (e.clipboardData || window.clipboardData).getData("text").replace(/\r/g, "").replace(/\n$/, "");
-  const grid = txt.split("\n").map(l => l.split("\t"));
-  if (grid.length < 2 && grid[0].length < 2) return;   // обычная вставка внутри ячейки
+// вставка всегда идёт в ту ячейку, где стоит курсор: одна тема на один урок.
+// Переносы строк и табуляции превращаются в пробелы, чтобы текст не расползался по соседним урокам
+function onPaste(e, inp){
   e.preventDefault();
-  const f0 = FIELDS.indexOf(f);
-  grid.forEach((cells, dy) => cells.forEach((v, dx) => {
-    const r = vis[i + dy], ff = FIELDS[f0 + dx]; if (r && ff) setVal(r, ff, v.trim());
-  }));
-  render(); say("Вставлено строк: " + Math.min(grid.length, vis.length - i) + ". Не забудьте нажать «Сохранить».");
+  const txt = (e.clipboardData || window.clipboardData).getData("text").replace(/\s*[\r\n\t]+\s*/g, " ").trim();
+  if (!txt) return;
+  inp.setRangeText(txt, inp.selectionStart, inp.selectionEnd, "end");
+  const max = +inp.getAttribute("maxlength");
+  if (max && inp.value.length > max) inp.value = inp.value.slice(0, max);
+  inp.dispatchEvent(new Event("input"));   // обновит данные строки, высоту поля и отметку «изменено»
 }
 
 function render(){
@@ -151,7 +149,7 @@ function render(){
     const mk = f => {
       const inp = h("textarea", {rows:1, maxlength:f === "topic" ? 200 : 2000, "data-f":f, "data-i":i, placeholder:f === "topic" ? "Тема урока" : "Домашнее задание",
         "aria-label":I18n.t(f === "topic" ? "Тема {d}" : "ДЗ {d}", {d:fmt(r.date)}), oninput:() => { setVal(r, f, inp.value.replace(/\n/g, " ")); grow(inp); mark(); },
-        onpaste:e => onPaste(e, vis, i, f),
+        onpaste:e => onPaste(e, inp),
         onkeydown:e => { if (e.key === "Enter"){ e.preventDefault(); const nx = document.querySelector('textarea[data-f="' + f + '"][data-i="' + (i + 1) + '"]'); if (nx) nx.focus(); } }}, val(r, f));
       return inp;
     };
@@ -161,7 +159,7 @@ function render(){
     tr._r = r; body.push(tr);
   });
   const wrap = h("div", {class:"tw plan"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Дата"), h("th", {}, "Тип урока"), h("th", {}, "Тема"), h("th", {}, "Домашнее задание"), h("th", {}, ""))), h("tbody", {}, body)));
-  const hint = h("p", {class:"note", style:"margin:0 0 12px"}, "Заполняйте тему, ДЗ и тип урока прямо в таблице. Enter переходит на следующий урок. Столбец из Excel можно скопировать и вставить в первую ячейку: тексты разойдутся по урокам подряд (два столбца заполнят «Тему» и «ДЗ»).");
+  const hint = h("p", {class:"note", style:"margin:0 0 12px"}, "Заполняйте тему, ДЗ и тип урока прямо в таблице. Enter переходит на следующий урок. Вставленный текст всегда попадает в одну ячейку: одна тема на один урок.");
   document.getElementById("grid").replaceChildren(hint, vis.length ? wrap : h("p", {class:"note"}, "У всех уроков уже есть темы."));
   document.querySelectorAll("#grid textarea").forEach(grow);
 }
