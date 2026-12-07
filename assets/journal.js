@@ -283,8 +283,8 @@ async function openLesson(c){
   let l; try { l = await ensure(c); } catch (e) { return fail(e); }
   const LESSON_TYPES = ["Урок","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
   const ty = h("select", {}, LESSON_TYPES.map(x => h("option", {value:x, selected:x === (l.lesson_type || "Урок")}, x)));
-  const t = h("input", {maxlength:200, value:l.topic || "", placeholder:"Тема урока"}),
-        hw = h("textarea", {maxlength:2000, placeholder:"Домашнее задание"}, l.homework || ""), list = h("ul", {class:"files"}),
+  const t = h("input", {value:l.topic || "", placeholder:"Тема урока"}),
+        hw = h("textarea", {placeholder:"Домашнее задание"}, l.homework || ""), list = h("ul", {class:"files"}),
         up = h("input", {type:"file", multiple:true}), upMsg = h("small", {});
   const loadFiles = async () => {
     const { data, error } = await db.from("lesson_files").select("*").eq("lesson_id", l.id).order("created_at");

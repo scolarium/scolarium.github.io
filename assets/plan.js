@@ -124,8 +124,6 @@ function onPaste(e, inp){
   const txt = (e.clipboardData || window.clipboardData).getData("text").replace(/\s*[\r\n\t]+\s*/g, " ").trim();
   if (!txt) return;
   inp.setRangeText(txt, inp.selectionStart, inp.selectionEnd, "end");
-  const max = +inp.getAttribute("maxlength");
-  if (max && inp.value.length > max) inp.value = inp.value.slice(0, max);
   inp.dispatchEvent(new Event("input"));   // обновит данные строки, высоту поля и отметку «изменено»
 }
 
@@ -147,7 +145,7 @@ function render(){
     const sel = h("select", {class:"ty" + (r.type !== "Урок" ? " sp" : ""), "aria-label":I18n.t("Тип урока {d}", {d:fmt(r.date)}), onchange:() => { r.type = sel.value; sel.classList.toggle("sp", r.type !== "Урок"); mark(); }},
       TYPES.map(x => h("option", {value:x, selected:x === r.type}, x)));
     const mk = f => {
-      const inp = h("textarea", {rows:1, maxlength:f === "topic" ? 200 : 2000, "data-f":f, "data-i":i, placeholder:f === "topic" ? "Тема урока" : "Домашнее задание",
+      const inp = h("textarea", {rows:1, "data-f":f, "data-i":i, placeholder:f === "topic" ? "Тема урока" : "Домашнее задание",
         "aria-label":I18n.t(f === "topic" ? "Тема {d}" : "ДЗ {d}", {d:fmt(r.date)}), oninput:() => { setVal(r, f, inp.value.replace(/\n/g, " ")); grow(inp); mark(); },
         onpaste:e => onPaste(e, inp),
         onkeydown:e => { if (e.key === "Enter"){ e.preventDefault(); const nx = document.querySelector('textarea[data-f="' + f + '"][data-i="' + (i + 1) + '"]'); if (nx) nx.focus(); } }}, val(r, f));
