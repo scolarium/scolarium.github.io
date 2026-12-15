@@ -152,7 +152,11 @@ function render(){
     Years.select(h),
     h("span", {class:"muted"}, (Years.archive ? "Архив: " : "") + fmtFull(sem.start) + " — " + fmtFull(sem.end)),
     Years.archive ? "" : h("button", {class:"btn ghost", type:"button", onclick:signAll}, "Подписать всё до сегодня"))] : []));
+  // сохраняем прокрутку таблицы и страницы, чтобы после оценки журнал не «прыгал» в начало
+  const oldTw = document.querySelector("#grid .tw"), keep = oldTw && j ? {x:oldTw.scrollLeft, y:oldTw.scrollTop} : null, px = scrollX, py = scrollY;
   document.getElementById("grid").replaceChildren(j ? journal() : weekly());
+  const newTw = document.querySelector("#grid .tw");
+  if (keep && newTw){ newTw.scrollLeft = keep.x; newTw.scrollTop = keep.y; scrollTo(px, py); }
 }
 
 function journal(){
