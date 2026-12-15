@@ -1,5 +1,10 @@
 // Румынский: кабинет администратора (директора). Шаг 3.
 I18n.add("ro", {
+  "Удалить аккаунт навсегда?": "Ștergeți contul definitiv?",
+  "Будет удалено аккаунтов:": "Conturi care vor fi șterse:",
+  "Это нельзя отменить. Чтобы подтвердить, введите УДАЛИТЬ": "Această acțiune nu poate fi anulată. Pentru confirmare, introduceți УДАЛИТЬ",
+  "Это вы": "Dumneavoastră",
+  "Удалить всех:": "Ștergeți toți:",
   "Администрирование — Școlarium": "Administrare — Școlarium",
   "Обзор": "Prezentare generală",
   "Кабинет директора": "Cabinetul directorului",

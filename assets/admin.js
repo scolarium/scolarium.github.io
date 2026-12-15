@@ -2,7 +2,7 @@
 const db = supabase.createClient("https://hqjctkusvriltgxosrlf.supabase.co", "sb_publishable_1jZ3GuZtNljcclg3zzyzoQ_qksUFylO");
 const ROLES = {admin:"Администратор", teacher:"Учитель", student:"Ученик", parent:"Родитель"};
 const TABS = [["classes","Классы"],["year","Учебный год"],["subjects","Предметы"],["users","Пользователи"],["groups","Группы"],["assign","Назначения"],["unlocks","Открытие колонок"]];
-let S = {classes:[],subjects:[],profiles:[],students:[],ta:[],ps:[],groups:[],sg:[],un:[],archived:[],years:[],ylog:[]}, gClass = null, tab = Route.tab("/admin/", TABS.map(t => t[0]), "classes"), userRole = "teacher", msgTimer;
+let S = {classes:[],subjects:[],profiles:[],students:[],ta:[],ps:[],groups:[],sg:[],un:[],archived:[],years:[],ylog:[]}, gClass = null, tab = Route.tab("/admin/", TABS.map(t => t[0]), "classes"), userRole = "teacher", msgTimer, ME = null;
 
 function h(tag, props = {}, ...kids){
   const e = document.createElement(tag);
@@ -188,6 +188,17 @@ function vSubjects(){
 }
 const genPw = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
 
+async function removeUsers(ids){
+  const { data, error } = await db.functions.invoke("admin-delete-user", {body:{user_ids:ids}});
+  if (error){ let m = error.message; try { m = (await error.context.json()).error || m; } catch {} return say(m, false); }
+  const failed = data.failed || [];
+  if (failed.length) say("Удалено: " + data.deleted + ". Не удалось: " + failed.length + " (" + failed[0].error + ")", false);
+  else say("Удалено аккаунтов: " + data.deleted);
+  await load();
+}
+const delUserBtn = p => h("button", {class:"btn del", type:"button", onclick:() => {
+  if (confirm(I18n.t("Удалить аккаунт навсегда?") + "\n" + (p.full_name || "") + " (" + (p.username || "") + ")")) removeUsers([p.id]); }}, "Удалить");
+
 function vUsers(){
   const fio = h("input", {required:true, maxlength:100}), em = h("input", {required:true, maxlength:30, autocapitalize:"none", spellcheck:"false", placeholder:"KURDOGLO.ELENA", class:"up"}),
         pw = h("input", {class:"pw", required:true, minlength:8, value:genPw()}),
@@ -223,8 +234,12 @@ function vUsers(){
   const draw = () => {
     pills.replaceChildren(...Object.entries(VIEWS).map(([k,v]) => h("button", {type:"button", "aria-pressed":userRole === k,
       onclick:() => { userRole = k; draw(); }}, v[0] + " (" + S.profiles.filter(p => p.role === k).length + ")")));
-    const v = VIEWS[userRole];
-    box.replaceChildren(table(v[1], S.profiles.filter(p => p.role === userRole).map(p => h("tr", {}, v[2](p).map(c => h("td", {}, c || "—")))), v[3]));
+    const v = VIEWS[userRole], list = S.profiles.filter(p => p.role === userRole), others = list.filter(p => p.id !== ME);
+    const bulk = others.length ? h("p", {}, h("button", {class:"btn del", type:"button", onclick:() => {
+      if (prompt(I18n.t("Будет удалено аккаунтов:") + " " + others.length + " (" + v[0] + ").\n" + I18n.t("Это нельзя отменить. Чтобы подтвердить, введите УДАЛИТЬ")) === "УДАЛИТЬ") removeUsers(others.map(p => p.id)); }},
+      "Удалить всех: " + v[0] + " (" + others.length + ")")) : "";
+    box.replaceChildren(bulk, table([...v[1], ""], list.map(p => h("tr", {}, v[2](p).map(c => h("td", {}, c || "—")),
+      h("td", {}, p.id === ME ? h("span", {class:"note"}, "Это вы") : delUserBtn(p)))), v[3]));
   };
   draw();
   return h("div", {}, h("h1", {}, "Пользователи"),
@@ -354,6 +369,7 @@ document.getElementById("out").addEventListener("click", async () => { await sig
   if (!session) return location.replace("/login/");
   const { data: me } = await db.from("profiles").select("full_name, role").eq("id", session.user.id).single();
   if (!me || me.role !== "admin") return location.replace("/cabinet/");
+  ME = session.user.id;
   document.getElementById("who").textContent = me.full_name;
   const nm = (me.full_name || "").trim().split(/\s+/); // «Фамилия Имя» → обращаемся по имени
   document.getElementById("hello").textContent = "Здравствуйте" + (nm[0] ? ", " + (nm[1] || nm[0]) : "") + "!";
