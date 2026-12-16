@@ -74,6 +74,11 @@ main{padding-bottom:72px}
 .pg-journal th.cl,.pg-journal td.cl,.pg-journal .tw tbody tr:nth-child(even) td.cl,.pg-journal .tw tbody tr:hover td.cl{background:color-mix(in srgb,var(--muted) 14%,var(--sheet))}
 .pg-journal th.cl .hd,.pg-journal th.cl .hd small,.pg-journal td.cl .cell,.pg-journal td.cl .cell.low{color:var(--muted)}
 .pg-journal td.cl .cell.hi,.pg-journal td.cl .cell.good,.pg-journal td.cl .cell.mid,.pg-journal td.cl .cell.low{background:color-mix(in srgb,var(--muted) 14%,transparent)}
+/* подсветка колонок по типу урока: «Урок» без цвета */
+.pg-journal :is(.lt1,.lt2,.lt3,.lt4,.lt5,.lt6,.lt7){--lt:#facc15}
+.pg-journal .tw :is(th,td):is(.lt1,.lt2,.lt3,.lt4,.lt5,.lt6,.lt7),.pg-journal .tw tbody tr:nth-child(even) td:is(.lt1,.lt2,.lt3,.lt4,.lt5,.lt6,.lt7),.pg-journal .tw tbody tr:hover td:is(.lt1,.lt2,.lt3,.lt4,.lt5,.lt6,.lt7){background:color-mix(in srgb,var(--lt) 15%,var(--sheet))}
+.lt-legend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.lt-legend span{padding:2px 12px;border-radius:999px;font-size:.78rem;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--lt) 22%,var(--sheet));border:1px solid color-mix(in srgb,var(--lt) 50%,var(--line))}
 /* «Моё расписание» */
 .sched th,.sched td{padding:12px 14px!important;text-align:left!important;vertical-align:top!important;min-width:150px;font-size:.92rem}
 .sched th:first-child,.sched td:first-child{position:static;min-width:48px!important;text-align:center!important;font:700 1.05rem var(--serif);box-shadow:none}

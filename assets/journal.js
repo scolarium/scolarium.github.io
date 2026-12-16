@@ -142,6 +142,10 @@ async function loadSem(){
   } catch (e) { fail(e); }
 }
 
+// цвет колонки по типу урока (обычный «Урок» остаётся белым); сами цвета заданы в teacher.css (.lt1…lt7)
+const LT = {"Первичное оценивание":"lt1", "Суммативное оценивание":"lt2", "Формативное оценивание":"lt3", "Практическая работа":"lt4", "Лабораторная работа":"lt5", "Теза":"lt6", "Отработка":"lt7"};
+const ltc = c => LT[c.lesson?.lesson_type] ? " " + LT[c.lesson.lesson_type] : "";
+
 function render(){
   const j = view === "journal";
   document.getElementById("exportBtn").hidden = !j;
@@ -167,7 +171,7 @@ function journal(){
   const groups = []; cols.forEach(c => { const m = c.date.slice(0, 7), cl = isClosed(c.date), last = groups[groups.length - 1]; if (last && last.m === m){ last.n++; last.cl = last.cl && cl; } else groups.push({m, n:1, cl}); });
   const head0 = h("tr", {class:"mrow"}, h("th", {}, ""), groups.map(g => h("th", {colspan:g.n, class:g.cl ? "cl" : "", style:"text-align:center", title:g.cl ? "Месяц закрыт" : ""}, MONTHS[+g.m.slice(5) - 1] + " " + g.m.slice(0, 4))), h("th", {class:"avg"}, ""));
   const head = h("tr", {class:"drow"}, h("th", {}, "Ученик"),
-    cols.map(c => h("th", {class:isClosed(c.date) ? "cl" : "", title:isClosed(c.date) ? "Колонка закрыта: оценки изменить нельзя" : ""}, h("button", {class:"hd", type:"button", title:(c.lesson?.topic || "Тема не указана") + " — перейти к уроку", onclick:() => openLesson(c)},
+    cols.map(c => h("th", {class:(isClosed(c.date) ? "cl" : "") + ltc(c), title:(c.lesson?.lesson_type && c.lesson.lesson_type !== "Урок" ? c.lesson.lesson_type + ". " : "") + (isClosed(c.date) ? "Колонка закрыта: оценки изменить нельзя" : "")}, h("button", {class:"hd", type:"button", title:(c.lesson?.topic || "Тема не указана") + " — перейти к уроку", onclick:() => openLesson(c)},
       h("small", {}, wd(c.date)), fmt(c.date), c.no ? h("small", {}, I18n.t("{n} ур.", {n:c.no})) : "",
         c.sub ? h("small", {class:"op", title:"Замена: вы ведёте этот урок вместо " + (c.sub.orig?.full_name || "другого учителя")}, "замена") : "",
         isPast(c.date) && !isClosed(c.date) ? h("small", {class:"op", title:"Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until)}, I18n.t("до {d}", {d:fmt(unlockFor(c.date).open_until)})) : ""),
@@ -175,7 +179,7 @@ function journal(){
     h("th", {class:"avg"}, "Средняя за семестр"));
   const rows = students.map(s => h("tr", {}, h("td", {}, s.name),
     cols.map(c => { const v = grades[lid(c)]?.[s.id], st = att[lid(c)]?.[s.id], txt = v ? String(v) : (MARK[st] || "");
-      return h("td", {class:isClosed(c.date) ? "cl" : ""}, h("button", {type:"button", class:"cell" + (v ? (v <= 4 ? " low" : v >= 9 ? " hi" : v >= 7 ? " good" : " mid") : "") + (!v && txt ? " mk" : "") + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? " unread" : ""),
+      return h("td", {class:(isClosed(c.date) ? "cl" : "") + ltc(c)}, h("button", {type:"button", class:"cell" + (v ? (v <= 4 ? " low" : v >= 9 ? " hi" : v >= 7 ? " good" : " mid") : "") + (!v && txt ? " mk" : "") + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? " unread" : ""),
         "aria-label":s.name + ", " + fmt(c.date) + ": " + (txt || I18n.t("пусто")) + (c.lesson && UNREAD.get(lid(c) + "|" + s.id) ? I18n.t(", есть новое сообщение") : ""), "data-k":c.lesson ? lid(c) + "|" + s.id : null, onclick:() => openCell(s, c)}, txt)); }),
     h("td", {class:"avg"}, avg(s))));
   const outs = SUBOUT.filter(x => x.assignment_id === A.id && x.lesson_date >= sem.start && x.lesson_date <= sem.end);
