@@ -63,6 +63,7 @@ I18n.add("ro", {
   "Перейти к уроку →": "Mergi la lecție →",
   "Урок": "Lecție",
   "Суммативное оценивание": "Evaluare sumativă",
+  "Первичное оценивание": "Evaluare inițială",
   "Формативное оценивание": "Evaluare formativă",
   "Практическая работа": "Lucrare practică",
   "Лабораторная работа": "Lucrare de laborator",

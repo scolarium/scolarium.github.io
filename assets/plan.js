@@ -1,7 +1,7 @@
 // КТП: тема, домашнее задание и тип урока на весь семестр в одной таблице.
 const db = supabase.createClient("https://hqjctkusvriltgxosrlf.supabase.co", "sb_publishable_1jZ3GuZtNljcclg3zzyzoQ_qksUFylO");
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
-const TYPES = ["Урок","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
+const TYPES = ["Урок","Первичное оценивание","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
 // Даты семестров текущего года лежат в базе (таблица school_years): см. years.js
 const SEMESTERS = Years.SEMESTERS;
 let ME, ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], rows = [], onlyEmpty = false, msgTimer;

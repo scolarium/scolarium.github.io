@@ -285,7 +285,7 @@ function deepLink(){
 async function openLesson(c){
   Route.q({lesson: c.date + "_" + (c.no ?? 0)});
   let l; try { l = await ensure(c); } catch (e) { return fail(e); }
-  const LESSON_TYPES = ["Урок","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
+  const LESSON_TYPES = ["Урок","Первичное оценивание","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
   const ty = h("select", {}, LESSON_TYPES.map(x => h("option", {value:x, selected:x === (l.lesson_type || "Урок")}, x)));
   const t = h("input", {value:l.topic || "", placeholder:"Тема урока"}),
         hw = h("textarea", {placeholder:"Домашнее задание"}, l.homework || ""), list = h("ul", {class:"files"}),
