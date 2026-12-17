@@ -1,8 +1,8 @@
 
 const db = supabase.createClient("https://hqjctkusvriltgxosrlf.supabase.co", "sb_publishable_1jZ3GuZtNljcclg3zzyzoQ_qksUFylO");
 const DAYS = ["","Пн","Вт","Ср","Чт","Пт","Сб"], DAYS_FULL = ["","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
-const TABS = [["classes","По классам"],["teachers","По учителям"],["substitutions","Замены"],["breaks","Каникулы и нерабочие дни"]];
-let ME, classes = [], A = [], slots = [], breaks = [], tab = Route.tab("/schedule/", TABS.map(t => t[0]), "classes"), curClass = null, curTeacher = null, subs = [], staff = [], subsErr = "", subFrom = null, subTo = null, subNote = "", sat = false, msgTimer;
+const TABS = [["classes","По классам"],["teachers","По учителям"],["substitutions","Замены"],["onetime","Разовые уроки"],["breaks","Каникулы и нерабочие дни"]];
+let ME, classes = [], A = [], slots = [], breaks = [], tab = Route.tab("/schedule/", TABS.map(t => t[0]), "classes"), curClass = null, curTeacher = null, subs = [], staff = [], subsErr = "", subFrom = null, subTo = null, subNote = "", sat = false, once = [], onceErr = "", otDate = null, otClass = null, otAsg = "", otNo = "", otRoom = "", otNote = "", msgTimer;
 const dlg = document.getElementById("dlg");
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
@@ -27,15 +27,17 @@ const sub = a => a.subjects.name + (a.class_groups ? " (" + a.class_groups.name 
 const surname = a => a?.profiles?.full_name || "—";   // полностью: фамилия и имя
 
 async function load(){
-  const [c, a, s, b, sb, pf] = await Promise.all([
+  const [c, a, s, b, sb, pf, ot] = await Promise.all([
     db.from("classes").select("*"),
     db.from("teacher_assignments").select("id, class_id, subject_id, teacher_id, group_id, subjects(name), class_groups(name, division), profiles!teacher_assignments_teacher_id_fkey(full_name)"),
     db.from("schedule_slots").select("*"),
     db.from("school_breaks").select("*").order("start_date"),
     db.from("substitutions").select("*").gte("lesson_date", addDays(todayStr(), -60)).order("lesson_date").order("lesson_no"),
-    db.from("profiles").select("id, full_name, role").in("role", ["teacher","admin"])]);
+    db.from("profiles").select("id, full_name, role").in("role", ["teacher","admin"]),
+    db.from("one_time_lessons").select("*").gte("lesson_date", addDays(todayStr(), -30)).order("lesson_date").order("lesson_no")]);
   const bad = [c,a,s,b,pf].find(r => r.error); if (bad) return fail(bad.error);
   subsErr = sb.error ? (sb.error.message || "ошибка") : ""; subs = sb.data || []; staff = pf.data;
+  onceErr = ot.error ? (ot.error.message || "ошибка") : ""; once = ot.data || [];
   classes = c.data.filter(x => !x.archived_at).sort((x,y) => x.name.localeCompare(y.name, "ru", {numeric:true})); A = a.data; slots = s.data; breaks = b.data;
   curClass ??= classes[0]?.id; curTeacher ??= [...new Set(A.map(x => x.teacher_id))][0];
   render();
@@ -43,7 +45,7 @@ async function load(){
 
 function render(){
   document.getElementById("tabs").replaceChildren(...TABS.map(([k,t]) => h("button", {role:"tab", "aria-selected":k === tab, onclick:() => { tab = k; Route.go("/schedule/", k); render(); }}, t)));
-  document.getElementById("view").replaceChildren(({classes:vClasses, teachers:vTeachers, substitutions:vSubs, breaks:vBreaks})[tab]());
+  document.getElementById("view").replaceChildren(({classes:vClasses, teachers:vTeachers, substitutions:vSubs, onetime:vOnce, breaks:vBreaks})[tab]());
 }
 
 // сетка «урок × день»; cellFor(day, no) -> массив строк-записей; onClick необязателен
@@ -169,6 +171,48 @@ function vSubs(){
     rows.length ? h("div", {class:"panel", style:"display:block"}, h("div", {style:"display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:8px"}, bulk, bulkBtn), dayBox)
                 : h("p", {class:"note"}, "У этого учителя в выбранные дни нет уроков по расписанию (или это выходные и каникулы)."),
     h("h3", {}, "Все замены за период: " + all.length), all.length ? h("div", {class:"list"}, list) : h("p", {class:"note"}, "Замен за этот период пока нет."));
+}
+
+// ── Разовые уроки ───────────────────────────────────────────────────────
+async function reloadOnce(){
+  const q = await db.from("one_time_lessons").select("*").gte("lesson_date", addDays(todayStr(), -30)).order("lesson_date").order("lesson_no");
+  if (!q.error) once = q.data;
+}
+function vOnce(){
+  if (onceErr) return h("p", {class:"note"}, "Разовые уроки ещё не подключены в базе. (" + onceErr + ")");
+  if (!classes.length) return h("p", {class:"note"}, "Сначала создайте классы в «Администрировании».");
+  if (!classes.some(c => c.id === otClass)) otClass = curClass ?? classes[0].id;
+  otDate ??= todayStr();
+  const maxNo = Math.min(10, Math.max(8, ...slots.map(s => s.lesson_no)));
+  const mine = A.filter(a => a.class_id === otClass).sort((x, y) => sub(x).localeCompare(sub(y), "ru") || surname(x).localeCompare(surname(y), "ru"));
+  const date = h("input", {type:"date", value:otDate, onchange:e => { otDate = e.target.value; }});
+  const cls = h("select", {onchange:e => { otClass = +e.target.value; otAsg = ""; render(); }}, classes.map(c => h("option", {value:c.id, selected:c.id === otClass}, c.name)));
+  const asgSel = h("select", {onchange:e => { otAsg = e.target.value; }}, h("option", {value:""}, "Выберите предмет и учителя"),
+    mine.map(a => h("option", {value:a.id, selected:String(a.id) === String(otAsg)}, sub(a) + " — " + surname(a))));
+  const no = h("select", {onchange:e => { otNo = e.target.value; }}, h("option", {value:""}, "Выберите номер"),
+    Array.from({length:maxNo}, (_, i) => i + 1).map(n => h("option", {value:n, selected:String(n) === String(otNo)}, n + " урок")));
+  const room = h("input", {maxlength:10, value:otRoom, placeholder:"№ кабинета (необязательно)", oninput:e => { otRoom = e.target.value; }});
+  const note = h("input", {maxlength:200, value:otNote, placeholder:"Примечание (необязательно): гость, экскурсия…", oninput:e => { otNote = e.target.value; }});
+  const add = h("button", {class:"btn", type:"button", onclick:async () => {
+    if (!otDate) return say("Выберите дату", false);
+    if (!dowOf(otDate)) return say("Разовый урок нельзя поставить на воскресенье", false);
+    if (!otAsg) return say("Выберите предмет и учителя", false);
+    if (!otNo) return say("Выберите номер урока", false);
+    const r = await db.from("one_time_lessons").insert({assignment_id:+otAsg, lesson_date:otDate, lesson_no:+otNo, room:otRoom.trim(), note:otNote.trim()});
+    if (r.error) return r.error.code === "23505" ? say("Этот разовый урок уже добавлен", false) : fail(r.error);   // пересечения и каникулы проверяет база
+    otNo = ""; otRoom = ""; otNote = ""; await reloadOnce(); render(); say("Разовый урок добавлен"); }}, "Добавить разовый урок");
+  const form = h("div", {class:"panel"}, label("Дата", date), label("Класс", cls), label("Предмет и учитель", asgSel), label("Номер урока", no), label("Кабинет", room), label("Примечание", note), add);
+
+  const t = todayStr();
+  const line = o => { const a = asg(o.assignment_id); return h("div", {class:"r"},
+    h("span", {class:"t"}, fmtD(o.lesson_date) + " (" + DAYS[dowOf(o.lesson_date)] + "), " + o.lesson_no + " ур. · " + cname(o.class_id) + (a ? " · " + sub(a) + " — " + surname(a) : "") + (o.room ? " · каб. " + o.room : "") + (o.note ? " · " + o.note : "")),
+    h("button", {class:"mini", type:"button", onclick:async () => { if (!confirm(I18n.t("Отменить разовый урок?"))) return;
+      const r = await db.from("one_time_lessons").delete().eq("id", o.id); if (r.error) return fail(r.error);
+      await reloadOnce(); render(); say("Разовый урок отменён"); }}, "Отменить")); };
+  const up = once.filter(o => o.lesson_date >= t), past = once.filter(o => o.lesson_date < t).reverse();
+  return h("div", {}, h("p", {class:"sub"}, "Урок на одну конкретную дату: появится только в этот день и не повторяется на следующих неделях. Его увидят учитель (в журнале, КТП и «Моём расписании») и ученики с родителями (в недельном расписании). Нельзя поставить на каникулы, воскресенье и в занятое время учителя или класса."),
+    form, h("h3", {}, "Предстоящие разовые уроки: " + up.length), up.length ? h("div", {class:"list"}, up.map(line)) : h("p", {class:"note"}, "Предстоящих разовых уроков нет."),
+    past.length ? [h("h3", {}, "Прошедшие за последние 30 дней"), h("div", {class:"list"}, past.map(line))] : "");
 }
 
 function openCell(d, n){

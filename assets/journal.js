@@ -11,7 +11,7 @@ async function fetchAll(make){   // сервер отдаёт не больше 
   for (let i = 0; ; i += 1000){ const r = await make().range(i, i + 999); if (r.error) throw r.error; out = out.concat(r.data); if (r.data.length < 1000) return out; }
 }
 const DAYS_FULL = ["","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
-let ME, SUBIN = [], SUBOUT = [], ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], students = [], cols = [], grades = {}, att = {}, UNREAD = new Map(), view = location.pathname.startsWith("/teacher/schedule") ? "schedule" : "journal", msgTimer;
+let ME, SUBIN = [], SUBOUT = [], ONE = [], ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], students = [], cols = [], grades = {}, att = {}, UNREAD = new Map(), view = location.pathname.startsWith("/teacher/schedule") ? "schedule" : "journal", msgTimer;
 const dlg = document.getElementById("dlg");
 dlg.addEventListener("close", () => Route.q({lesson:null}));
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
@@ -74,6 +74,9 @@ async function init(){
       ASSIGN.push({id:"s" + x.class_id + "-" + x.subject_id + "-" + (gid ?? 0), class_id:x.class_id, subject_id:x.subject_id, group_id:gid, classes:x.classes, subjects:x.subjects, class_groups:x.class_groups, sub:true});
     }
   }
+  // разовые уроки (одна дата): если таблицы ещё нет в базе, журнал работает как раньше
+  const ot = await db.from("one_time_lessons").select("*").eq("teacher_id", me.id).order("lesson_date");
+  ONE = ot.error ? [] : ot.data;
   if (!ASSIGN.length){
     return document.getElementById("grid").append(h("p", {class:"note"}, me.role === "admin"
       ? "Вам не назначен ни один класс и предмет. В «Администрирование» → «Назначения» назначьте себя."
@@ -118,6 +121,8 @@ function buildCols(rows){
   }
   SUBIN.filter(x => x.class_id === A.class_id && x.subject_id === A.subject_id && (x.group_id ?? null) === (A.group_id ?? null) && x.lesson_date >= sem.start && x.lesson_date <= sem.end)
     .forEach(x => out.push({date:x.lesson_date, no:x.lesson_no, lesson:null, sub:x}));
+  ONE.filter(x => x.assignment_id === A.id && x.lesson_date >= sem.start && x.lesson_date <= sem.end)
+    .forEach(x => out.push({date:x.lesson_date, no:x.lesson_no, lesson:null, once:x}));
   for (const l of rows){ const c = out.find(x => x.date === l.lesson_date && x.no === l.lesson_no && !x.lesson); if (c) c.lesson = l; else out.push({date:l.lesson_date, no:l.lesson_no, lesson:l}); }
   // в архивном году колонок «по расписанию» нет: показываем только реально проведённые уроки
   return out.filter(c => !Years.archive || c.lesson).sort((a,b) => a.date.localeCompare(b.date) || (a.no ?? 99) - (b.no ?? 99));
@@ -195,13 +200,33 @@ function subPanel(){
     up.map(({x, mine}) => h("p", {style:"margin:4px 0"}, fmt(x.lesson_date) + " (" + wd(x.lesson_date) + "), " + x.lesson_no + " ур. · " + x.classes.name + " · " + x.subjects.name + (x.class_groups ? " (" + x.class_groups.name + ")" : "") + " — ",
       mine ? h("b", {}, "вы заменяете " + (x.orig?.full_name || "—")) : h("b", {}, "вас заменяет " + (x.subst?.full_name || "—")), x.note ? " · " + x.note : "")));
 }
+// «Моё расписание»: неделя за неделей, с заменами, разовыми уроками и каникулами
+const isoD = d => d.toLocaleDateString("sv");
+const shift = (d, n) => { const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return isoD(x); };
+const mondayNow = () => { const x = new Date(); x.setDate(x.getDate() - ((x.getDay() || 7) - 1)); return isoD(x); };
+let tWeek = mondayNow();
+
 function weekly(){
-  if (!SLOTS.length && !SUBIN.length && !SUBOUT.length) return h("p", {class:"note"}, "Ваше расписание пока не составлено. Его создаёт администрация (директор или завуч).");
-  if (!SLOTS.length) return subPanel();
-  const days = SLOTS.some(s => s.weekday === 6) ? [1,2,3,4,5,6] : [1,2,3,4,5], maxNo = Math.max(8, ...SLOTS.map(s => s.lesson_no));
-  return h("div", {}, subPanel(), Timetable.week({days, maxNo, dayName:d => DAYS_FULL[d],
-    cell:(d, n) => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const a = ASSIGN.find(x => x.id === s.assignment_id);
-      return {key:a.subjects.name, title:a.subjects.name + (a.class_groups ? " (" + a.class_groups.name + ")" : ""), sub:"Класс " + a.classes.name, room:s.room}; })}));
+  if (!SLOTS.length && !SUBIN.length && !SUBOUT.length && !ONE.length) return h("p", {class:"note"}, "Ваше расписание пока не составлено. Его создаёт администрация (директор или завуч).");
+  const all6 = [0, 1, 2, 3, 4, 5].map(k => shift(tWeek, k)), extra = [...SUBIN, ...ONE].filter(x => x.lesson_date >= all6[0] && x.lesson_date <= all6[5]);
+  const sat = SLOTS.some(s => s.weekday === 6) || extra.some(x => new Date(x.lesson_date + "T00:00").getDay() === 6);
+  const days = sat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5], dates = days.map(d => all6[d - 1]);
+  const maxNo = Math.max(8, ...SLOTS.map(s => s.lesson_no), ...extra.map(x => x.lesson_no));
+  const off = k => { const b = BREAKS.find(x => dates[k] >= x.start_date && dates[k] <= x.end_date); return b ? (b.note || "нерабочий день") : null; };
+  const tile = (subj, cls, grp, room, badges) => ({key:subj, title:subj + (grp ? " (" + grp + ")" : ""), sub:"Класс " + cls, room, badges});
+  const bar = h("div", {class:"bar"},
+    h("button", {class:"btn ghost", type:"button", "aria-label":"Предыдущая неделя", onclick:() => { tWeek = shift(tWeek, -7); render(); }}, "←"),
+    h("span", {class:"muted"}, fmt(dates[0]) + " — " + fmt(dates[dates.length - 1]) + "." + dates[0].slice(0, 4)),
+    h("button", {class:"btn ghost", type:"button", "aria-label":"Следующая неделя", onclick:() => { tWeek = shift(tWeek, 7); render(); }}, "→"),
+    h("button", {class:"btn ghost", type:"button", onclick:() => { tWeek = mondayNow(); render(); }}, "Сегодня"));
+  return h("div", {}, subPanel(), bar, Timetable.week({days, maxNo, dates, dayName:d => DAYS_FULL[d], off,
+    cell:(d, n, k) => { const date = dates[k], out = [];
+      SLOTS.filter(s => s.weekday === d && s.lesson_no === n).forEach(s => { const a = ASSIGN.find(x => x.id === s.assignment_id); if (!a) return;
+        const so = SUBOUT.find(x => x.assignment_id === s.assignment_id && x.lesson_date === date && x.lesson_no === n);
+        out.push(tile(a.subjects.name, a.classes.name, a.class_groups?.name, s.room, so ? ["вас заменяет " + (so.subst?.full_name || "—")] : [])); });
+      SUBIN.filter(x => x.lesson_date === date && x.lesson_no === n).forEach(x => out.push(tile(x.subjects.name, x.classes.name, x.class_groups?.name, x.room, ["вы заменяете " + (x.orig?.full_name || "—")])));
+      ONE.filter(x => x.lesson_date === date && x.lesson_no === n).forEach(x => { const a = ASSIGN.find(y => y.id === x.assignment_id); if (a) out.push(tile(a.subjects.name, a.classes.name, a.class_groups?.name, x.room, [])); });
+      return out; }}));
 }
 
 // урок создаётся в базе при первом обращении (оценка, тема, файлы)

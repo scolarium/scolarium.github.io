@@ -94,7 +94,6 @@ function render(){
 }
 
 async function vSchedule(){
-  if (!SLOTS.length) return note("Расписание пока не составлено.");
   const dd = SLOTS.some(s => s.weekday === 6) ? [1,2,3,4,5,6] : [1,2,3,4,5], maxNo = Math.max(8, ...SLOTS.map(s => s.lesson_no));
   const dates = dd.map(d => addTo(weekStart, d - 1));
   const r = await db.from("lessons").select("id, lesson_date, lesson_no, subject_id, teacher_id, group_id, topic, homework, lesson_files(id, name, path, size)")
@@ -104,6 +103,11 @@ async function vSchedule(){
   const sq = await db.from("substitutions").select("assignment_id, lesson_date, lesson_no, substitute_teacher_id, note, subst:profiles!substitutions_substitute_teacher_id_fkey(full_name)")
     .eq("class_id", K.class_id).gte("lesson_date", dates[0]).lte("lesson_date", dates[dates.length - 1]);
   const SB = sq.error ? [] : sq.data;
+  // разовые уроки на этой неделе (если таблицы ещё нет в базе, расписание показывается как раньше)
+  const oq = await db.from("one_time_lessons").select("assignment_id, lesson_date, lesson_no, room, note")
+    .eq("class_id", K.class_id).gte("lesson_date", dates[0]).lte("lesson_date", dates[dates.length - 1]);
+  const OT = oq.error ? [] : oq.data.filter(o => ASG.some(x => x.id === o.assignment_id));
+  if (!SLOTS.length && !OT.length) return note("Расписание пока не составлено.");
   const LS = r.data.filter(mine), off = d => BREAKS.find(b => d >= b.start_date && d <= b.end_date);
   const bar = h("div", {class:"bar"},
     h("button", {class:"btn ghost", type:"button", "aria-label":"Предыдущая неделя", onclick:() => { weekStart = addTo(weekStart, -7); render(); }}, "←"),
@@ -111,8 +115,8 @@ async function vSchedule(){
     h("button", {class:"btn ghost", type:"button", "aria-label":"Следующая неделя", onclick:() => { weekStart = addTo(weekStart, 7); render(); }}, "→"),
     h("button", {class:"btn ghost", type:"button", onclick:() => { weekStart = mondayOf(); render(); }}, "Сегодня"));
   const tt = Timetable.week({days:dd, maxNo, dates, dayName:d => DAYS_FULL[d], off:k => { const br = off(dates[k]); return br ? (br.note || "нерабочий день") : null; },
-    cell:(d, n, k) => SLOTS.filter(s => s.weekday === d && s.lesson_no === n).map(s => { const date = dates[k], a0 = ASG.find(x => x.id === s.assignment_id),
-      sb = SB.find(x => x.assignment_id === s.assignment_id && x.lesson_date === date && x.lesson_no === n),
+    cell:(d, n, k) => [...SLOTS.filter(s => s.weekday === d && s.lesson_no === n), ...OT.filter(o => o.lesson_date === dates[k] && o.lesson_no === n).map(o => ({assignment_id:o.assignment_id, lesson_no:o.lesson_no, room:o.room, once:true}))].map(s => { const date = dates[k], a0 = ASG.find(x => x.id === s.assignment_id),
+      sb = s.once ? null : SB.find(x => x.assignment_id === s.assignment_id && x.lesson_date === date && x.lesson_no === n),
       a = sb ? {...a0, teacher_id:sb.substitute_teacher_id, profiles:{full_name:sb.subst?.full_name || ""}} : a0,
       l = LS.find(x => x.lesson_date === date && x.lesson_no === n && x.subject_id === a.subject_id && x.teacher_id === a.teacher_id);
       return {key:a.subjects.name, title:a.subjects.name, sub:a.profiles?.full_name || "", room:s.room, text:l?.topic ? (l.topic.length > 48 ? l.topic.slice(0, 48) + "…" : l.topic) : "",

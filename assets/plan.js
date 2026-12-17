@@ -4,7 +4,7 @@ const MONTHS = ["Январь","Февраль","Март","Апрель","Ма�
 const TYPES = ["Урок","Первичное оценивание","Суммативное оценивание","Формативное оценивание","Практическая работа","Лабораторная работа","Теза","Отработка"];
 // Даты семестров текущего года лежат в базе (таблица school_years): см. years.js
 const SEMESTERS = Years.SEMESTERS;
-let ME, ASSIGN = [], A = null, SLOTS = [], BREAKS = [], sem = SEMESTERS[0], rows = [], onlyEmpty = false, msgTimer;
+let ME, ASSIGN = [], A = null, ONE = [], SLOTS = [], BREAKS = [], sem = SEMESTERS[0], rows = [], onlyEmpty = false, msgTimer;
 
 function h(tag, props = {}, ...kids){
   const e = document.createElement(tag);
@@ -55,6 +55,8 @@ async function init(){
   const [sl, br] = await Promise.all([db.from("schedule_slots").select("*").in("assignment_id", ASSIGN.map(a => a.id)), db.from("school_breaks").select("*")]);
   if (sl.error || br.error) return fail(sl.error || br.error);
   SLOTS = sl.data; BREAKS = br.data;
+  const ot = await db.from("one_time_lessons").select("*").eq("teacher_id", me.id);   // разовые уроки (если таблицы нет, КТП работает как раньше)
+  ONE = ot.error ? [] : ot.data;
   const t = document.getElementById("tabs"); t.hidden = false;
   t.replaceChildren(...[["Журнал", () => go("/teacher/")], ["Моё расписание", () => go("/teacher/schedule/")], ["КТП", null]].map(([n, f]) =>
     h("button", {role:"tab", "aria-selected":!f, onclick:f || (() => {})}, n)));
@@ -84,6 +86,7 @@ function buildRows(lessons){
     if (!dow || BREAKS.some(b => date >= b.start_date && date <= b.end_date)) continue;
     mine.filter(s => s.weekday === dow).sort((a,b) => a.lesson_no - b.lesson_no).forEach(s => out.push({date, no:s.lesson_no, lesson:null}));
   }
+  ONE.filter(x => x.assignment_id === A.id && x.lesson_date >= sem.start && x.lesson_date <= sem.end).forEach(x => out.push({date:x.lesson_date, no:x.lesson_no, lesson:null}));
   for (const l of lessons){ const c = out.find(x => x.date === l.lesson_date && x.no === l.lesson_no && !x.lesson); if (c) c.lesson = l; else out.push({date:l.lesson_date, no:l.lesson_no, lesson:l}); }
   out.sort((a,b) => a.date.localeCompare(b.date) || (a.no ?? 99) - (b.no ?? 99));
   return out.map(c => { const o = {type:c.lesson?.lesson_type || "Урок", topic:c.lesson?.topic || "", hw:c.lesson?.homework || ""};
