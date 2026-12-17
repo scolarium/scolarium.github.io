@@ -62,8 +62,10 @@ main{padding-bottom:72px}
 .hd:hover{color:var(--accent2)}
 .hd small{display:block;color:var(--muted);font:500 .68rem var(--sans);text-transform:uppercase;letter-spacing:.05em}
 .hd small.op{color:var(--ok);text-transform:none;font-weight:600}
-.sig{display:block;width:calc(100% - 12px);margin:0 6px 6px;padding:2px 6px;font:600 .68rem var(--sans);cursor:pointer;background:color-mix(in srgb,var(--pen) 10%,transparent);border:0;border-radius:999px;color:var(--pen)}
-.sig.on{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.sig{display:grid;place-items:center;width:28px;height:28px;margin:5px auto;padding:0;font:700 1rem/1 var(--sans);cursor:pointer;border:0;border-radius:50%;background:color-mix(in srgb,var(--pen) 14%,transparent);color:var(--pen)}
+.sig.on{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pg-journal .tw tfoot td{position:sticky;bottom:0;z-index:2;background:var(--tint);border-top:1.5px solid var(--line);border-bottom:0}
+.pg-journal .tw tfoot td:first-child{z-index:3;font:600 .78rem var(--sans);color:var(--muted)}
 .pg-journal td .cell{display:block;width:46px;height:36px;margin:4px auto;background:none;border:0;border-radius:12px;cursor:pointer;font:700 1.05rem var(--serif);color:var(--ink);transition:background .12s,transform .12s}
 .pg-journal td .cell:hover{background:color-mix(in srgb,var(--accent2) 16%,transparent);transform:scale(1.08)}
 .pg-journal td .cell.hi{background:color-mix(in srgb,var(--ok) 17%,transparent);color:var(--ok)}

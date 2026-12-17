@@ -66,6 +66,7 @@ I18n.add("ro", {
   "Разовые уроки": "Lecții unice",
   "разовый": "unică",
   "Отменить разовый урок?": "Anulați lecția unică?",
+  "Подпись": "Semnătură",
   "Первичное оценивание": "Evaluare inițială",
   "Формативное оценивание": "Evaluare formativă",
   "Практическая работа": "Lucrare practică",

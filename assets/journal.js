@@ -180,7 +180,7 @@ function journal(){
       h("small", {}, wd(c.date)), fmt(c.date), c.no ? h("small", {}, I18n.t("{n} ур.", {n:c.no})) : "",
         c.sub ? h("small", {class:"op", title:"Замена: вы ведёте этот урок вместо " + (c.sub.orig?.full_name || "другого учителя")}, "замена") : "",
         isPast(c.date) && !isClosed(c.date) ? h("small", {class:"op", title:"Колонка открыта директором до " + fmtFull(unlockFor(c.date).open_until)}, I18n.t("до {d}", {d:fmt(unlockFor(c.date).open_until)})) : ""),
-      h("button", {class:"sig" + (c.lesson?.signed_at ? " on" : ""), type:"button", title:c.lesson?.signed_at ? "Колонка подписана: ученики видят оценки. Нажмите, чтобы снять подпись" : "Колонка не подписана: ученики и родители не видят оценки. Нажмите, чтобы подписать", onclick:() => toggleSign(c)}, c.lesson?.signed_at ? "✓ подписано" : "подписать"))),
+    )),
     h("th", {class:"avg"}, "Средняя за семестр"));
   const rows = students.map(s => h("tr", {}, h("td", {}, s.name),
     cols.map(c => { const v = grades[lid(c)]?.[s.id], st = att[lid(c)]?.[s.id], txt = v ? String(v) : (MARK[st] || "");
@@ -189,7 +189,12 @@ function journal(){
     h("td", {class:"avg"}, avg(s))));
   const outs = SUBOUT.filter(x => x.assignment_id === A.id && x.lesson_date >= sem.start && x.lesson_date <= sem.end);
   const banner = outs.length ? h("p", {class:"note", style:"margin-bottom:12px"}, "Вас заменяют: " + outs.map(x => fmt(x.lesson_date) + ", " + x.lesson_no + " ур. — " + (x.subst?.full_name || "—")).join("; ") + ". Эти уроки в вашем журнале не отображаются.") : "";
-  return h("div", {}, banner, h("div", {class:"tw"}, h("table", {}, h("thead", {}, head0, head), h("tbody", {}, rows))));
+  // подпись колонки: нижняя строка таблицы, ✓ — подписано (ученики видят оценки), ✕ — не подписано
+  const foot = h("tr", {class:"sigrow"}, h("td", {title:"Подпись колонки: ✓ ученики и родители видят оценки, ✕ скрыты"}, "Подпись"),
+    cols.map(c => { const on = !!c.lesson?.signed_at, tip = on ? "Колонка подписана: ученики видят оценки. Нажмите, чтобы снять подпись" : "Колонка не подписана: ученики и родители не видят оценки. Нажмите, чтобы подписать";
+      return h("td", {class:(isClosed(c.date) ? "cl" : "") + ltc(c)}, h("button", {class:"sig" + (on ? " on" : ""), type:"button", title:tip, "aria-label":fmt(c.date) + ": " + tip, onclick:() => toggleSign(c)}, on ? "✓" : "✕")); }),
+    h("td", {class:"avg"}, ""));
+  return h("div", {}, banner, h("div", {class:"tw"}, h("table", {}, h("thead", {}, head0, head), h("tbody", {}, rows), h("tfoot", {}, foot))));
 }
 
 function subPanel(){
